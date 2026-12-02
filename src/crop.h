@@ -48,8 +48,8 @@ void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy);
 /* Pixels per key repeat after a key has been held MS milliseconds:
    1 for a tap and for the first ACCEL_SLOW_MS of holding, then rising
    evenly to ACCEL_MAX over ACCEL_RAMP_MS.  */
-#define ACCEL_SLOW_MS 300       /* counted from the first press */
-#define ACCEL_RAMP_MS 500
+#define ACCEL_SLOW_MS 250       /* counted from the first press */
+#define ACCEL_RAMP_MS 250
 #define ACCEL_MAX     10
 int  accel_step(long ms);
 
