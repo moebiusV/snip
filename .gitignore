@@ -4,3 +4,4 @@ config.log
 *.exe
 tests/test_crop
 *.tar.gz
+*.zip

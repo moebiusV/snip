@@ -11,6 +11,7 @@
 
 #define WM_SNAP     (WM_APP + 1)    /* wParam: 1 for the window snap */
 #define WM_TRAY     (WM_APP + 2)
+#define WM_STATUS   (WM_APP + 3)    /* --probe asks: is the hook live? */
 #define ID_EXIT     100
 
 static const wchar_t main_class[] = L"snip-main";
@@ -182,6 +183,8 @@ static void tray_add(void)
 static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
+    case WM_STATUS:
+        return hook ? 1 : 0;
     case WM_SNAP:
         if (trace) { fprintf(trace, "snap %s\n", wp ? "window" : "screen"); fflush(trace); }
         snap((int)wp);
@@ -405,8 +408,18 @@ static int probe(void)
         }
     }
     DestroyWindow(h);
-    say("snip %s running\n", FindWindowW(main_class, NULL) ? "is" : "is not");
-    return 0;
+    HWND m = FindWindowW(main_class, NULL);
+    DWORD_PTR live = 0;
+    if (!m) {
+        say("snip is not running\n");
+        return 2;
+    }
+    if (!SendMessageTimeoutW(m, WM_STATUS, 0, 0, SMTO_ABORTIFHUNG, 3000, &live)) {
+        say("snip is running but does not answer\n");
+        return 3;
+    }
+    say("snip is running; its keyboard hook is %s\n", live ? "live: PrtSc is connected" : "NOT installed");
+    return live ? 0 : 4;
 }
 
 static int selftest(const wchar_t *path)

@@ -15,8 +15,9 @@ for arg; do
     --help|-h)
         cat <<USAGE
 Usage: ./configure [--prefix=DIR] [--host=TRIPLET]
-  --prefix=DIR     install under DIR (default: %LOCALAPPDATA%\\Programs\\snip
-                   when run under WSL, else /usr/local)
+  --prefix=DIR     install under DIR (default: /usr/local); the Windows
+                   release goes in DIR/share/snip/windows and is put on
+                   Windows by its install.ps1 (or: make install-windows)
   --host=TRIPLET   cross compiler prefix (default: x86_64-w64-mingw32)
 Variables: CC, WINDRES, BUILD_CC (native compiler for make check), CFLAGS
 USAGE
@@ -36,15 +37,7 @@ cc=${CC:-$(find_tool "$host-gcc" gcc)} || { echo "configure: no $host-gcc" >&2; 
 windres=${WINDRES:-$(find_tool "$host-windres" windres)} || { echo "configure: no windres" >&2; exit 1; }
 command -v "$build_cc" >/dev/null 2>&1 || build_cc=gcc
 
-if [ -z "$prefix" ]; then
-    prefix=/usr/local
-    if command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
-        lad=$(cd /mnt/c 2>/dev/null; cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')
-        case $lad in
-        ?:\\*) prefix="$(wslpath "$lad")/Programs/snip" ;;
-        esac
-    fi
-fi
+[ -n "$prefix" ] || prefix=/usr/local
 
 echo "checking that $cc builds a Windows program..."
 tmp=conftest$$

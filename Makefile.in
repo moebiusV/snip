@@ -10,6 +10,7 @@ datarootdir = $(prefix)/share
 mandir = $(datarootdir)/man
 man1dir = $(mandir)/man1
 docdir = $(datarootdir)/doc/$(PACKAGE)
+windowsdir = $(datarootdir)/$(PACKAGE)/windows
 
 CC = @CC@
 WINDRES = @WINDRES@
@@ -21,7 +22,11 @@ INSTALL = install
 
 OBJS = src/main.o src/capture.o src/overlay.o src/save.o src/crop.o src/snip-rc.o
 DOCS = README COPYING AUTHORS NEWS ChangeLog INSTALL
-DISTFILES = $(DOCS) configure Makefile.in snip.1 \
+WINFILES = windows/install.ps1 windows/uninstall.ps1 windows/install.cmd \
+	windows/uninstall.cmd windows/README.txt
+WINNAMES = snip.exe install.ps1 uninstall.ps1 install.cmd uninstall.cmd \
+	README.txt SHA256SUMS
+DISTFILES = $(DOCS) $(WINFILES) configure Makefile.in snip.1 \
 	src/main.c src/capture.c src/overlay.c src/save.c src/crop.c \
 	src/crop.h src/snip.h src/snip.rc src/snip.manifest \
 	tests/test_crop.c
@@ -43,25 +48,61 @@ check: tests/test_crop
 tests/test_crop: tests/test_crop.c src/crop.c src/crop.h
 	$(BUILD_CC) -Wall -Wextra -o $@ tests/test_crop.c src/crop.c -lm
 
+# The Windows release: snip.exe, the scripts and SHA256SUMS, which
+# install.ps1 checks before it copies anything.
 install: all
-	$(INSTALL) -d "$(DESTDIR)$(bindir)" "$(DESTDIR)$(man1dir)" "$(DESTDIR)$(docdir)"
-	$(INSTALL) -m 755 snip.exe "$(DESTDIR)$(bindir)/snip.exe"
+	$(INSTALL) -d "$(DESTDIR)$(windowsdir)" "$(DESTDIR)$(man1dir)" "$(DESTDIR)$(docdir)"
+	$(INSTALL) -m 755 snip.exe "$(DESTDIR)$(windowsdir)/snip.exe"
+	$(INSTALL) -m 644 $(WINFILES) "$(DESTDIR)$(windowsdir)"
+	cd "$(DESTDIR)$(windowsdir)" && sha256sum snip.exe install.ps1 uninstall.ps1 > SHA256SUMS
 	$(INSTALL) -m 644 snip.1 "$(DESTDIR)$(man1dir)/snip.1"
 	$(INSTALL) -m 644 $(DOCS) "$(DESTDIR)$(docdir)"
-	@echo "Now run: \"$(bindir)/snip.exe\" --install"
+	@echo "On Windows, run $(windowsdir)/install.cmd (or: make install-windows)"
 
-# Stops snip, removes it from sign-in and puts back any setting it
-# changed, then removes the files.
 uninstall:
-	-"$(DESTDIR)$(bindir)/snip.exe" --uninstall
-	rm -f "$(DESTDIR)$(bindir)/snip.exe" "$(DESTDIR)$(man1dir)/snip.1"
+	for f in $(WINNAMES); do rm -f "$(DESTDIR)$(windowsdir)/$$f"; done
+	rm -f "$(DESTDIR)$(man1dir)/snip.1"
 	for f in $(DOCS); do rm -f "$(DESTDIR)$(docdir)/$$f"; done
-	-rmdir "$(DESTDIR)$(docdir)" "$(DESTDIR)$(man1dir)" "$(DESTDIR)$(mandir)" \
-	  "$(DESTDIR)$(datarootdir)/doc" "$(DESTDIR)$(datarootdir)" \
-	  "$(DESTDIR)$(bindir)" "$(DESTDIR)$(prefix)" 2>/dev/null
+	-rmdir "$(DESTDIR)$(windowsdir)" "$(DESTDIR)$(datarootdir)/$(PACKAGE)" "$(DESTDIR)$(docdir)" 2>/dev/null
+
+# Put the Windows release files in directory $(STAGE).
+ZIPNAME = $(PACKAGE)-$(VERSION)-windows
+stage: all
+	test -n "$(STAGE)"
+	mkdir -p "$(STAGE)"
+	cp snip.exe $(WINFILES) "$(STAGE)"
+	cd "$(STAGE)" && sha256sum snip.exe install.ps1 uninstall.ps1 > SHA256SUMS
+
+unstage:
+	test -n "$(STAGE)"
+	for f in $(WINNAMES); do rm -f "$(STAGE)/$$f"; done
+	-rmdir "$(STAGE)"
+
+# The release for Windows users: one zip with snip.exe, the scripts,
+# README.txt and SHA256SUMS.
+zip: all
+	rm -f $(ZIPNAME).zip
+	$(MAKE) stage STAGE=$(ZIPNAME)
+	zip -q $(ZIPNAME).zip $(addprefix $(ZIPNAME)/,$(WINNAMES))
+	$(MAKE) unstage STAGE=$(ZIPNAME)
+	@echo "wrote $(ZIPNAME).zip"
+
+# From WSL: install snip for the current Windows user, or remove it, with the
+# same scripts, staged in a Windows folder so that PowerShell runs them as
+# local scripts.  INSTALL_ARGS passes options to install.ps1.
+WINTEMP = $$(wslpath "$$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")
+install-windows: all
+	t="$(WINTEMP)/$(ZIPNAME)"; $(MAKE) stage STAGE="$$t" && \
+	(cd /mnt/c && powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$$(wslpath -w "$$t/install.ps1")" $(INSTALL_ARGS) </dev/null); \
+	rc=$$?; $(MAKE) unstage STAGE="$$t"; exit $$rc
+
+uninstall-windows:
+	t="$(WINTEMP)/$(ZIPNAME)"; $(MAKE) stage STAGE="$$t" && \
+	(cd /mnt/c && powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$$(wslpath -w "$$t/uninstall.ps1")" </dev/null); \
+	rc=$$?; $(MAKE) unstage STAGE="$$t"; exit $$rc
 
 clean:
-	rm -f $(OBJS) snip.exe tests/test_crop
+	rm -f $(OBJS) snip.exe tests/test_crop $(ZIPNAME).zip
 
 distclean: clean
 	rm -f Makefile config.log
@@ -73,4 +114,4 @@ dist:
 	tar czf $(PACKAGE)-$(VERSION).tar.gz $(PACKAGE)-$(VERSION)
 	rm -rf $(PACKAGE)-$(VERSION)
 
-.PHONY: all check install uninstall clean distclean dist
+.PHONY: all check install uninstall clean distclean dist stage unstage zip install-windows uninstall-windows

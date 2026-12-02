@@ -1,26 +1,76 @@
 Installing snip
-==================
+===============
 
-Needs a mingw-w64 cross compiler (Debian/Ubuntu: gcc-mingw-w64-x86-64,
-binutils-mingw-w64-x86-64) and a native cc for `make check`.
+snip is a Windows program.  It is built on Linux or WSL with a mingw-w64
+cross compiler (Debian/Ubuntu: gcc-mingw-w64-x86-64,
+binutils-mingw-w64-x86-64), and `make check` needs a native cc.
 
-  ./configure          under WSL the prefix defaults to
-                       %LOCALAPPDATA%\Programs\snip; --prefix=DIR to change
-  make
-  make check           tests of the cropping logic
-  make install         copies snip.exe, the man page and these files
-  PREFIX/bin/snip.exe --install
-                       starts it, and at every sign-in
+Building
+--------
 
-snip also takes Win+Shift+S, which is what the PrtSc key of some
-keyboards sends; `snip.exe --trace LOG` shows what yours sends.
-If the old screenshot program still opens as well when PrintScr is pressed:
+  ./configure          --prefix=DIR (default /usr/local)
+  make                 snip.exe
+  make check           tests of the cropping and key-motion logic
+  make install         the Windows release (snip.exe, install.ps1,
+                       uninstall.ps1, install.cmd, uninstall.cmd,
+                       README.txt, SHA256SUMS) in PREFIX/share/snip/windows,
+                       the man page and these files
+  make zip             snip-VERSION-windows.zip, the same release in one file
+  make dist            the source tarball
 
-  snip.exe --uninstall
-  snip.exe --install --disable-snip-key
+Installing on Windows
+---------------------
 
-To remove it:
+From the release (the zip, or PREFIX/share/snip/windows): double-click
+install.cmd, or
 
-  make uninstall       runs snip.exe --uninstall first, which stops it,
-                       removes it from sign-in and puts back the PrintScr
-                       setting exactly as it was if it was changed
+  powershell -ExecutionPolicy Bypass -File install.ps1 [-DisableSnipKey]
+             [-NoStartup] [-Desktop] [-InstallDir DIR] [-DryRun]
+
+From WSL, in the build directory:
+
+  make install-windows [INSTALL_ARGS=-DisableSnipKey]
+  make uninstall-windows
+
+No administrator rights are needed: snip is installed for the current
+user in %LOCALAPPDATA%\Programs\snip.  install.ps1 checks the files
+against SHA256SUMS, quits a running snip (an upgrade), copies the
+program, adds the Start Menu shortcut, Win+R "snip" and the entry in
+Settings > Apps, runs `snip.exe --install` (start now and at every
+sign-in) and checks with `snip.exe --probe` that PrtSc is connected.
+
+What it writes in the registry, all under HKEY_CURRENT_USER:
+
+  Software\Microsoft\Windows\CurrentVersion\Run, value snip
+  Software\Microsoft\Windows\CurrentVersion\App Paths\snip.exe
+  Software\Microsoft\Windows\CurrentVersion\Uninstall\snip
+
+and only with -DisableSnipKey:
+
+  Control Panel\Keyboard, PrintScreenKeyForSnippingEnabled = 0
+  Software\snip, SavedPrintScreenKeyForSnipping = the value before (a
+  number, or "absent" when there was none), written by the first
+  install only
+
+How PrtSc is connected
+----------------------
+
+snip takes the key with a low-level keyboard hook while it runs, ahead of
+the screenshot program that had it (Snip & Sketch, the Snipping Tool), so
+no Windows setting needs changing and that program has the key again as
+soon as snip stops.  The PrtSc key of some keyboards (Lenovo laptops among
+them) sends Win+Shift+S; snip takes that too.  `snip.exe --trace LOG`
+shows what a key sends.  Use -DisableSnipKey only if the old program
+still opens as well when PrtSc is pressed.
+
+Uninstalling
+------------
+
+Settings > Apps > snip > Uninstall, or uninstall.cmd in the program's
+folder, or `make uninstall-windows`.  uninstall.ps1 runs
+`snip.exe --uninstall` (stops snip, removes the sign-in entry and, if
+-DisableSnipKey changed it, puts PrintScreenKeyForSnippingEnabled back to
+exactly its recorded value, or removes it if there was none), removes
+the shortcuts, the Win+R and Settings > Apps entries and the folder, and
+checks that nothing of snip is left.  PrtSc then does what it did before
+snip was installed.  Screenshots are not touched.

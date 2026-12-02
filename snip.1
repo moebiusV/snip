@@ -118,11 +118,56 @@ key is held.
 Stops a running snip.
 .TP
 .B \-\-probe
-Reports the setting, whether another program holds PrintScr as a hot key and
-whether snip is running; changes nothing.
+Reports the setting, whether another program holds PrintScr as a hot key,
+whether snip is running and whether its keyboard hook is live; changes nothing.
+Exit status 0 means PrtSc is connected.
 .TP
 .BI \-\-selftest " FILE.png"
 Captures the whole screen into FILE.png without showing anything.
+.SH INSTALLING
+The release (\fBmake zip\fP, or \fBmake install\fP into
+.IR PREFIX /share/snip/windows)
+holds
+.BR snip.exe ,
+.BR install.ps1 ,
+.BR uninstall.ps1 ,
+.BR install.cmd ,
+.BR uninstall.cmd ,
+.B README.txt
+and
+.BR SHA256SUMS .
+.B install.ps1
+(options \-DisableSnipKey, \-NoStartup, \-Desktop, \-InstallDir, \-DryRun)
+installs for the current user, with no administrator rights, in
+.BR %LOCALAPPDATA%\ePrograms\esnip :
+it adds the Start Menu shortcut, Win+R \(lqsnip\(rq and an entry in
+Settings > Apps, runs
+.B snip \-\-install
+and checks with
+.B snip \-\-probe
+that PrtSc is connected.  The Uninstall button of that entry runs
+.BR uninstall.ps1 ,
+which runs
+.BR "snip \-\-uninstall" ,
+removes everything the installer added and checks that nothing is left.
+.SH REGISTRY
+All under HKEY_CURRENT_USER:
+.TP
+.B Software\eMicrosoft\eWindows\eCurrentVersion\eRun\fR, value\fP snip
+start at sign-in (\-\-install).
+.TP
+.B Software\eMicrosoft\eWindows\eCurrentVersion\eApp Paths\esnip.exe
+Win+R (install.ps1).
+.TP
+.B Software\eMicrosoft\eWindows\eCurrentVersion\eUninstall\esnip
+the entry in Settings > Apps (install.ps1).
+.TP
+.B Control Panel\eKeyboard\fR, value\fP PrintScreenKeyForSnippingEnabled
+set to 0 only by \-\-install \-\-disable\-snip\-key.
+.TP
+.B Software\esnip\fR, value\fP SavedPrintScreenKeyForSnipping
+the value that setting had before (a number, or \(lqabsent\(rq), recorded once,
+before the first change; \-\-uninstall puts it back and deletes this key.
 .SH FILES
 .TP
 .B Pictures\eScreenshots

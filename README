@@ -20,11 +20,14 @@ If your PrtSc key opens Snip & Sketch, it may be sending Win+Shift+S
 (Lenovo laptops do): snip takes that too.  `snip.exe --trace LOG`
 shows what a key sends.
 
-It is one .exe with no dependencies.  Installing it does not change the
-screenshot program already on the machine: snip only takes the key
-ahead of it while snip runs.  See snip(1) and INSTALL.
+It is one .exe with no dependencies, installed for the current user
+(no administrator rights) by windows/install.ps1, from the release zip
+or with `make install-windows`.  It lists itself in Settings > Apps,
+whose Uninstall button removes everything it added and gives PrtSc back
+to what had it before.  See INSTALL and snip(1).
 
 Build (from Linux or WSL, with mingw-w64):
 
-  ./configure && make && make check && make install
-  "$HOME/.../snip.exe" --install      (the path make install prints)
+  ./configure && make && make check
+  make zip                  snip-1.0-windows.zip
+  make install-windows      install it for the current Windows user

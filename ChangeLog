@@ -1,5 +1,18 @@
 2026-12-02  David Walther
 
+	* windows/install.ps1, windows/uninstall.ps1, windows/install.cmd,
+	windows/uninstall.cmd, windows/README.txt: the Windows installer,
+	after wincan's: per user, Start Menu, Win+R, Settings > Apps entry;
+	the uninstaller restores PrtSc and checks nothing is left.
+	* Makefile.in: install puts the Windows release in
+	$(datadir)/snip/windows with SHA256SUMS; zip, stage, unstage,
+	install-windows, uninstall-windows.  configure: prefix /usr/local.
+	* src/main.c (probe): asks the running snip whether its keyboard
+	hook is live (WM_STATUS); exit status says so.
+	* src/snip.rc: version information.
+
+2026-12-02  David Walther
+
 	* Renamed snipscr to snip (snip.exe, snip.1, src/snip.h, src/snip.rc,
 	src/snip.manifest); the sign-in entry and window classes follow.
 
