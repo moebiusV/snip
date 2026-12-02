@@ -1,5 +1,11 @@
 2026-12-02  David Walther
 
+	* src/crop.c (accel_step): acceleration for a held arrow or hjkl key.
+	* src/overlay.c (key): use it.
+	* tests/test_crop.c: test it.
+
+2026-12-02  David Walther
+
 	* src/main.c (kbd_hook): also take Win+Shift+S, which the PrtSc key of
 	Lenovo keyboards sends instead of PrintScr; Shift held before the
 	burst means the window snap.  (mask_win): send a dummy key so that

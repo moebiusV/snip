@@ -45,6 +45,15 @@ int  sel_hit(const sel_t *s, const view_t *v, int vx, int vy, int tol);
 void sel_grab(sel_t *s, int hit, int ix, int iy, int *dragx, int *dragy);
 void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy);
 
+/* Pixels per key repeat after a key has been held MS milliseconds:
+   1 for a tap and for the first ACCEL_SLOW_MS of holding, then rising
+   evenly to ACCEL_MAX over ACCEL_RAMP_MS.  */
+#define ACCEL_SLOW_MS 1000      /* counted from the first press, so it
+                                   includes Windows' repeat delay */
+#define ACCEL_RAMP_MS 1000
+#define ACCEL_MAX     10
+int  accel_step(long ms);
+
 /* "Screenshot YYYY-MM-DD HHMMSS.png", the name Windows gives.  */
 int  shot_name(char *buf, size_t n, int Y, int M, int D,
                int hh, int mm, int ss);

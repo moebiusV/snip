@@ -110,6 +110,18 @@ int main(void)
     view_fit(&v, 300, 200, 10, 20, 1000, 800);
     EQ((long)v.s, 1); EQ(v.ox, 10 + 350); EQ(v.oy, 20 + 300);
 
+    /* Acceleration: taps and a short hold move 1, a long hold up to 10.  */
+    EQ(accel_step(0), 1);
+    EQ(accel_step(ACCEL_SLOW_MS), 1);
+    EQ(accel_step(ACCEL_SLOW_MS + ACCEL_RAMP_MS / 2), 1 + (ACCEL_MAX - 1) / 2);
+    EQ(accel_step(ACCEL_SLOW_MS + ACCEL_RAMP_MS), ACCEL_MAX);
+    EQ(accel_step(60000), ACCEL_MAX);
+    for (long ms = 0, last = 1; ms < 3000; ms += 33) {
+        long s = accel_step(ms);
+        if (s < last) { printf("accel falls at %ld ms\n", ms); fails++; }
+        last = s;
+    }
+
     shot_name(name, sizeof name, 2026, 12, 1, 21, 18, 56);
     if (strcmp(name, "Screenshot 2026-12-01 211856.png") != 0) {
         printf("name: %s\n", name);

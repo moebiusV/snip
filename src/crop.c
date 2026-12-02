@@ -116,6 +116,13 @@ void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy)
     if (dragy) s->cy = iy;
 }
 
+int accel_step(long ms)
+{
+    if (ms <= ACCEL_SLOW_MS) return 1;
+    if (ms >= ACCEL_SLOW_MS + ACCEL_RAMP_MS) return ACCEL_MAX;
+    return 1 + (int)((ms - ACCEL_SLOW_MS) * (ACCEL_MAX - 1) / ACCEL_RAMP_MS);
+}
+
 int shot_name(char *buf, size_t n, int Y, int M, int D, int hh, int mm, int ss)
 {
     return snprintf(buf, n, "Screenshot %04d-%02d-%02d %02d%02d%02d.png",

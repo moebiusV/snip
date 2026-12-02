@@ -252,10 +252,17 @@ static void clip(void)
     finish();
 }
 
-static void key(WPARAM vk)
+static void key(WPARAM vk, LPARAM lp)
 {
+    static WPARAM held;                 /* key being held, and since when */
+    static LONG held_since;
     int shift = GetKeyState(VK_SHIFT) < 0;
-    int step = shift ? 10 : 1;
+    int repeat = (lp & (1L << 30)) != 0;
+    if (!repeat || vk != held) {
+        held = vk;
+        held_since = GetMessageTime();
+    }
+    int step = accel_step(GetMessageTime() - held_since) * (shift ? 10 : 1);
     int dx = 0, dy = 0;
 
     switch (vk) {
@@ -304,7 +311,7 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
-        key(wp);
+        key(wp, lp);
         return 0;
     case WM_LBUTTONDOWN: {
         int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
