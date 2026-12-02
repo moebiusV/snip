@@ -34,6 +34,7 @@ static struct {
     double since[4];
     double fracx, fracy, last;  /* motion: pixel fractions, last frame */
     int moving;
+    int help;                   /* the help panel is up */
 } ov;
 
 static const wchar_t ov_class[] = L"snipscr-overlay";
@@ -93,6 +94,7 @@ static void handle(HDC dc, int x, int y, int active)
 
 /* The key bar, as at the foot of a classic text-mode program.  */
 static const struct { const wchar_t *key, *what; } keys[] = {
+    { L"F1 ?", L"Help" },
     { L"Enter", L"Save" },
     { L"Space", L"Save as…" },
     { L"e", L"Save & edit" },
@@ -134,6 +136,65 @@ static void key_bar(HDC dc)
         x += ws.cx;
     }
     ov.bar_top = bar.top;
+}
+
+/* The help: every key and what it does, in a panel over the shot.  */
+static const struct { const wchar_t *key, *what; } help[] = {
+    { L"PrtSc", L"Capture the whole screen" },
+    { L"Shift+PrtSc", L"Capture the focused window, all of it" },
+    { L"", L"" },
+    { L"Drag", L"Move a corner or an edge, or draw a new box" },
+    { L"Click", L"Box around the whole picture again" },
+    { L"\u2190\u2193\u2191\u2192  h j k l", L"Move the active corner: tap 1 pixel, hold to glide" },
+    { L"Shift", L"Ten times as far and as fast" },
+    { L"o", L"Make the opposite corner active" },
+    { L"O", L"Make the other corner on the same side active" },
+    { L"", L"" },
+    { L"Enter", L"Save in Screenshots as \u201cScreenshot YYYY-MM-DD HHMMSS.png\u201d" },
+    { L"Space", L"Save as\u2026 (choose the name)" },
+    { L"e", L"Save, then open in the editor set for PNG files" },
+    { L"c", L"Copy to the clipboard" },
+    { L"Esc  q", L"Throw the screenshot away" },
+    { L"F1  ?", L"This help" },
+};
+
+static void help_panel(HDC dc)
+{
+    TEXTMETRICW tm;
+    SIZE s;
+    int n = sizeof help / sizeof help[0], kw = 0, ww = 0;
+    const wchar_t *title = L"snipscr", *foot = L"Esc closes this help";
+
+    GetTextMetricsW(dc, &tm);
+    int lh = tm.tmHeight + tm.tmHeight / 3, pad = tm.tmHeight, gap = tm.tmHeight;
+    for (int i = 0; i < n; i++) {
+        GetTextExtentPoint32W(dc, help[i].key, (int)wcslen(help[i].key), &s);
+        if (s.cx > kw) kw = s.cx;
+        GetTextExtentPoint32W(dc, help[i].what, (int)wcslen(help[i].what), &s);
+        if (s.cx > ww) ww = s.cx;
+    }
+    int w = pad + kw + gap + ww + pad, h = pad + lh * (n + 3) + pad;
+    int x = (ov.bar.left + ov.bar.right - w) / 2, y = (ov.bar.top + ov.bar.bottom - h) / 2;
+    RECT r = { x, y, x + w, y + h };
+    HBRUSH bg = CreateSolidBrush(RGB(40, 40, 48));
+    FillRect(dc, &r, bg);
+    DeleteObject(bg);
+    HBRUSH fr = CreateSolidBrush(RGB(210, 210, 210));
+    FrameRect(dc, &r, fr);
+    DeleteObject(fr);
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(255, 140, 0));
+    TextOutW(dc, x + pad, y + pad, title, (int)wcslen(title));
+    int ty = y + pad + lh * 2;
+    for (int i = 0; i < n; i++, ty += lh) {
+        SetTextColor(dc, RGB(255, 255, 255));
+        TextOutW(dc, x + pad, ty, help[i].key, (int)wcslen(help[i].key));
+        SetTextColor(dc, RGB(200, 200, 200));
+        TextOutW(dc, x + pad + kw + gap, ty, help[i].what, (int)wcslen(help[i].what));
+    }
+    SetTextColor(dc, RGB(150, 150, 150));
+    TextOutW(dc, x + pad, ty, foot, (int)wcslen(foot));
 }
 
 static void paint(HDC out)
@@ -178,6 +239,7 @@ static void paint(HDC out)
     SetBkColor(dc, RGB(0, 0, 0));
     SetTextColor(dc, RGB(255, 255, 255));
     TextOutW(dc, lx, ly, label, (int)wcslen(label));
+    if (ov.help) help_panel(dc);
     SelectObject(dc, of);
 
     BitBlt(out, 0, 0, ov.vw, ov.vh, dc, 0, 0, SRCCOPY);
@@ -327,6 +389,21 @@ static void key_down(WPARAM vk, LPARAM lp)
     int shift = GetKeyState(VK_SHIFT) < 0;
     int d = dir_of(vk);
 
+    /* While the help is up, Esc, q, F1 or ? close it and nothing else
+       does anything.  */
+    if (ov.help) {
+        if (vk == VK_ESCAPE || vk == 'Q' || vk == VK_F1 || vk == VK_RETURN) {
+            ov.help = 0;
+            redraw();
+        }
+        return;
+    }
+    if (vk == VK_F1) {
+        motion_stop();
+        ov.help = 1;
+        redraw();
+        return;
+    }
     if (d >= 0) {
         if (lp & (1L << 30)) return;            /* key repeat: the timer moves */
         static const int ddx[NDIR] = { -1, 1, 0, 0 }, ddy[NDIR] = { 0, 0, -1, 1 };
@@ -397,6 +474,13 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_SYSKEYDOWN:
         key_down(wp, lp);
         return 0;
+    case WM_CHAR:
+        if (wp == '?') {                        /* whatever key makes it */
+            motion_stop();
+            ov.help = !ov.help;
+            redraw();
+        }
+        return 0;
     case WM_KEYUP:
     case WM_SYSKEYUP:
         key_up(wp);
@@ -409,6 +493,11 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_LBUTTONDOWN: {
         int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+        if (ov.help) {                          /* a click closes the help */
+            ov.help = 0;
+            redraw();
+            return 0;
+        }
         int hit = sel_hit(&ov.sel, &ov.v, x, y, GRAB_TOL);
         view_to_img(&ov.v, x, y, &ix, &iy);
         sel_grab(&ov.sel, hit, ix, iy, &ov.dragx, &ov.dragy);

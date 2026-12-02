@@ -1,5 +1,10 @@
 2026-12-02  David Walther
 
+	* src/overlay.c (help_panel): F1 or ? shows every key in a panel;
+	Esc closes it.  F1 on the key bar.
+
+2026-12-02  David Walther
+
 	* src/crop.c (key_speed): ease-out (exponential approach, as a car's
 	speed) instead of smoothstep; MOVE_TAU_S replaces MOVE_RAMP_S.
 
