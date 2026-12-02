@@ -1,0 +1,6 @@
+Makefile
+config.log
+*.o
+*.exe
+tests/test_crop
+*.tar.gz

@@ -1,0 +1,24 @@
+Installing snipscr
+==================
+
+Needs a mingw-w64 cross compiler (Debian/Ubuntu: gcc-mingw-w64-x86-64,
+binutils-mingw-w64-x86-64) and a native cc for `make check`.
+
+  ./configure          under WSL the prefix defaults to
+                       %LOCALAPPDATA%\Programs\snipscr; --prefix=DIR to change
+  make
+  make check           tests of the cropping logic
+  make install         copies snipscr.exe, the man page and these files
+  PREFIX/bin/snipscr.exe --install
+                       starts it, and at every sign-in
+
+If the old screenshot program still opens as well when PrintScr is pressed:
+
+  snipscr.exe --uninstall
+  snipscr.exe --install --disable-snip-key
+
+To remove it:
+
+  make uninstall       runs snipscr.exe --uninstall first, which stops it,
+                       removes it from sign-in and puts back the PrintScr
+                       setting exactly as it was if it was changed

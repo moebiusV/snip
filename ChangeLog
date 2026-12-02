@@ -1,0 +1,8 @@
+2026-12-02  David Walther
+
+	* First version: src/main.c (keyboard hook, tray icon, install and
+	uninstall that record and restore the PrintScr setting), src/capture.c
+	(screen and whole-window capture), src/overlay.c (the cropper),
+	src/save.c (Screenshots folder, save dialog, PNG), src/crop.c
+	(selection logic), tests/test_crop.c, configure, Makefile.in,
+	snipscr.1.

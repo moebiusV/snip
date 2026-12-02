@@ -1,0 +1,102 @@
+.TH SNIPSCR 1 "2026-12-02" "snipscr 1.0" "User Commands"
+.SH NAME
+snipscr \- PrintScr takes a screenshot straight into cropping (Windows)
+.SH SYNOPSIS
+.B snipscr
+.br
+.B snipscr \-\-install
+.RB [ \-\-disable\-snip\-key ]
+.br
+.B snipscr
+.BR \-\-uninstall " | " \-\-quit " | " \-\-probe " | " \-\-version " | " \-\-help
+.br
+.B snipscr \-\-selftest
+.I FILE.png
+.SH DESCRIPTION
+With no option,
+.B snipscr
+runs in the background with an icon in the notification area.
+.TP
+.B PrintScr
+Captures every monitor at once and shows the frozen picture over the whole
+screen, in crop mode, with the crop box around the whole picture.
+.TP
+.B Shift+PrintScr
+Captures the window that has focus, all of it, also the parts that are off
+the screen, and shows it scaled down if need be to fit the monitor it is on.
+Cropping is done in the window's own pixels and the file is saved at full size.
+.PP
+Alt+PrintScr, Ctrl+PrintScr and Win+PrintScr are left to Windows.
+.SH CROPPING
+.TP
+.B drag a corner or an edge
+moves it.
+.TP
+.B drag anywhere else
+draws a new crop box, as many times as you like; a click without a drag
+puts the box back around the whole picture.
+.TP
+.BR "arrow keys" ", " h " " j " " k " " l
+move the active corner (drawn in orange) by one pixel, ten with Shift.
+At first the active corner is the bottom right one, and after a drag it is
+the corner that was dragged.
+.TP
+.B o
+makes the opposite corner active, as in vim's visual mode.
+.TP
+.B O
+makes the other corner on the same side active, as in vim's visual block mode.
+.TP
+.B Enter
+opens the save dialog in the Screenshots folder of Pictures, with the name
+Windows gives a screenshot,
+.BR "Screenshot YYYY-MM-DD HHMMSS.png" ,
+the time being when the key was pressed.  Enter again saves; the name can
+be changed first.  Cancel returns to cropping.
+.TP
+.B e
+saves at once, with no dialog, under that name in the Screenshots folder,
+and opens the file in the image editor Windows has for PNG files (the
+\(lqEdit\(rq of the file's right-click menu, or the program that opens PNG
+files when there is no Edit).  To use GIMP, make it that program.
+.TP
+.B Esc
+discards the screenshot.
+.SH OPTIONS
+.TP
+.B \-\-install
+Adds snipscr to the programs run at sign-in, and starts it.  Nothing about
+the screenshot program already there is changed: snipscr takes PrintScr
+ahead of it while snipscr runs, and that program has the key again when
+snipscr stops.
+.TP
+.B \-\-install \-\-disable\-snip\-key
+Also turns off Windows' setting "Use the Print screen button to open screen
+snipping" (the registry value
+.B PrintScreenKeyForSnippingEnabled
+under
+.BR "HKCU\eControl Panel\eKeyboard" ),
+for when the old program would otherwise still answer the key.  Its
+original state, a number or not set at all, is recorded first under
+.BR HKCU\eSoftware\esnipscr .
+.TP
+.B \-\-uninstall
+Stops snipscr, removes it from sign-in and, if it changed the setting above,
+puts back exactly the original state.
+.TP
+.B \-\-quit
+Stops a running snipscr.
+.TP
+.B \-\-probe
+Reports the setting, whether another program holds PrintScr as a hot key and
+whether snipscr is running; changes nothing.
+.TP
+.BI \-\-selftest " FILE.png"
+Captures the whole screen into FILE.png without showing anything.
+.SH FILES
+.TP
+.B Pictures\eScreenshots
+Where shots are saved (the known folder, so a moved or OneDrive Pictures
+folder is followed).
+.SH AUTHOR
+David Walther.

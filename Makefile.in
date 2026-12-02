@@ -1,0 +1,76 @@
+# Makefile.in -- snipscr.  Run ./configure to make the Makefile.
+
+PACKAGE = snipscr
+VERSION = 1.0
+
+prefix = @prefix@
+exec_prefix = $(prefix)
+bindir = $(exec_prefix)/bin
+datarootdir = $(prefix)/share
+mandir = $(datarootdir)/man
+man1dir = $(mandir)/man1
+docdir = $(datarootdir)/doc/$(PACKAGE)
+
+CC = @CC@
+WINDRES = @WINDRES@
+BUILD_CC = @BUILD_CC@
+CFLAGS = @CFLAGS@
+LDFLAGS = -municode -mwindows -static
+LIBS = -lgdiplus -lcomdlg32 -lshell32 -ldwmapi -lole32 -lgdi32 -luser32 -ladvapi32
+INSTALL = install
+
+OBJS = src/main.o src/capture.o src/overlay.o src/save.o src/crop.o src/snipscr-rc.o
+DOCS = README COPYING AUTHORS NEWS ChangeLog INSTALL
+DISTFILES = $(DOCS) configure Makefile.in snipscr.1 \
+	src/main.c src/capture.c src/overlay.c src/save.c src/crop.c \
+	src/crop.h src/snipscr.h src/snipscr.rc src/snipscr.manifest \
+	tests/test_crop.c
+
+all: snipscr.exe
+
+snipscr.exe: $(OBJS)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
+
+src/%.o: src/%.c src/snipscr.h src/crop.h
+	$(CC) $(CFLAGS) -municode -c -o $@ $<
+
+src/snipscr-rc.o: src/snipscr.rc src/snipscr.manifest
+	cd src && $(WINDRES) snipscr.rc -O coff -o snipscr-rc.o
+
+check: tests/test_crop
+	./tests/test_crop
+
+tests/test_crop: tests/test_crop.c src/crop.c src/crop.h
+	$(BUILD_CC) -Wall -Wextra -o $@ tests/test_crop.c src/crop.c
+
+install: all
+	$(INSTALL) -d "$(DESTDIR)$(bindir)" "$(DESTDIR)$(man1dir)" "$(DESTDIR)$(docdir)"
+	$(INSTALL) -m 755 snipscr.exe "$(DESTDIR)$(bindir)/snipscr.exe"
+	$(INSTALL) -m 644 snipscr.1 "$(DESTDIR)$(man1dir)/snipscr.1"
+	$(INSTALL) -m 644 $(DOCS) "$(DESTDIR)$(docdir)"
+	@echo "Now run: \"$(bindir)/snipscr.exe\" --install"
+
+# Stops snipscr, removes it from sign-in and puts back any setting it
+# changed, then removes the files.
+uninstall:
+	-"$(DESTDIR)$(bindir)/snipscr.exe" --uninstall
+	rm -f "$(DESTDIR)$(bindir)/snipscr.exe" "$(DESTDIR)$(man1dir)/snipscr.1"
+	for f in $(DOCS); do rm -f "$(DESTDIR)$(docdir)/$$f"; done
+	-rmdir "$(DESTDIR)$(docdir)" "$(DESTDIR)$(man1dir)" "$(DESTDIR)$(mandir)" \
+	  "$(DESTDIR)$(datarootdir)/doc" "$(DESTDIR)$(datarootdir)" \
+	  "$(DESTDIR)$(bindir)" "$(DESTDIR)$(prefix)" 2>/dev/null
+
+clean:
+	rm -f $(OBJS) snipscr.exe tests/test_crop
+
+distclean: clean
+	rm -f Makefile config.log
+
+dist:
+	rm -rf $(PACKAGE)-$(VERSION)
+	mkdir $(PACKAGE)-$(VERSION)
+	tar cf - $(DISTFILES) | (cd $(PACKAGE)-$(VERSION) && tar xf -)
+	tar czf $(PACKAGE)-$(VERSION).tar.gz $(PACKAGE)-$(VERSION)
+	rm -rf $(PACKAGE)-$(VERSION)
+
+.PHONY: all check install uninstall clean distclean dist

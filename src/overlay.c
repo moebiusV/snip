@@ -1,0 +1,347 @@
+/* overlay.c -- the frozen screenshot shown full screen for cropping.
+   Copyright (C) 2026 David Walther.  GPLv3 or later, see COPYING.  */
+
+#include <windows.h>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+#include "snipscr.h"
+#include "crop.h"
+
+#define BACKDROP  RGB(24, 24, 24)
+#define HANDLE_R  5             /* half size of a corner handle */
+#define GRAB_TOL  10            /* how near a corner or edge grabs it */
+#define MARGIN    24            /* space around a window snap */
+
+static struct {
+    HWND hwnd;
+    image_t img;                /* the capture, full resolution */
+    view_t v;
+    sel_t sel;
+    int vx, vy, vw, vh;         /* the overlay: the virtual screen */
+    image_t bright, dim, back;  /* view-sized buffers */
+    HDC dcb, dcd, dck;
+    HGDIOBJ oldb, oldd, oldk;
+    int dragging, dragx, dragy;
+    SYSTEMTIME when;
+} ov;
+
+static const wchar_t ov_class[] = L"snipscr-overlay";
+
+int overlay_active(void) { return ov.hwnd != NULL; }
+
+static void cleanup(void)
+{
+    if (ov.dcb) { SelectObject(ov.dcb, ov.oldb); DeleteDC(ov.dcb); }
+    if (ov.dcd) { SelectObject(ov.dcd, ov.oldd); DeleteDC(ov.dcd); }
+    if (ov.dck) { SelectObject(ov.dck, ov.oldk); DeleteDC(ov.dck); }
+    image_free(&ov.bright);
+    image_free(&ov.dim);
+    image_free(&ov.back);
+    image_free(&ov.img);
+    memset(&ov, 0, sizeof ov);
+}
+
+/* Draw the capture once, bright and dimmed; painting then only copies.  */
+static void prepare(void)
+{
+    RECT r = { 0, 0, ov.vw, ov.vh };
+    HBRUSH bg = CreateSolidBrush(BACKDROP);
+    FillRect(ov.dcb, &r, bg);
+    DeleteObject(bg);
+
+    HDC src = CreateCompatibleDC(ov.dcb);
+    HGDIOBJ old = SelectObject(src, ov.img.hbm);
+    int w = view_x(&ov.v, ov.img.w) - ov.v.ox;
+    int h = view_y(&ov.v, ov.img.h) - ov.v.oy;
+    if (w == ov.img.w && h == ov.img.h) {
+        BitBlt(ov.dcb, ov.v.ox, ov.v.oy, w, h, src, 0, 0, SRCCOPY);
+    } else {
+        SetStretchBltMode(ov.dcb, HALFTONE);
+        SetBrushOrgEx(ov.dcb, 0, 0, NULL);
+        StretchBlt(ov.dcb, ov.v.ox, ov.v.oy, w, h,
+                   src, 0, 0, ov.img.w, ov.img.h, SRCCOPY);
+    }
+    SelectObject(src, old);
+    DeleteDC(src);
+    GdiFlush();
+
+    size_t n = (size_t)ov.vw * ov.vh * 4;
+    for (size_t i = 0; i < n; i++)
+        ov.dim.px[i] = (unsigned char)(ov.bright.px[i] * 2 / 5);
+}
+
+static void handle(HDC dc, int x, int y, int active)
+{
+    RECT r = { x - HANDLE_R, y - HANDLE_R, x + HANDLE_R + 1, y + HANDLE_R + 1 };
+    HBRUSH b = CreateSolidBrush(active ? RGB(255, 140, 0) : RGB(255, 255, 255));
+    FillRect(dc, &r, b);
+    DeleteObject(b);
+    FrameRect(dc, &r, GetStockObject(BLACK_BRUSH));
+}
+
+static void paint(HDC out)
+{
+    int x0, y0, x1, y1;
+    HDC dc = ov.dck;
+    wchar_t label[96];
+
+    BitBlt(dc, 0, 0, ov.vw, ov.vh, ov.dcd, 0, 0, SRCCOPY);
+    sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
+    int iw = x1 - x0, ih = y1 - y0;
+    x0 = view_x(&ov.v, x0); x1 = view_x(&ov.v, x1);
+    y0 = view_y(&ov.v, y0); y1 = view_y(&ov.v, y1);
+    BitBlt(dc, x0, y0, x1 - x0, y1 - y0, ov.dcb, x0, y0, SRCCOPY);
+
+    HGDIOBJ op = SelectObject(dc, GetStockObject(WHITE_PEN));
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    Rectangle(dc, x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+
+    int cx = view_x(&ov.v, ov.sel.cx), cy = view_y(&ov.v, ov.sel.cy);
+    int xs[2] = { x0, x1 }, ys[2] = { y0, y1 };
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2; j++)
+            handle(dc, xs[i], ys[j], xs[i] == cx && ys[j] == cy);
+
+    swprintf(label, 96, L" %d \u00d7 %d    Enter save \u00b7 e edit \u00b7 "
+             L"Esc cancel \u00b7 drag \u00b7 arrows/hjkl \u00b7 o O ", iw, ih);
+    HGDIOBJ of = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+    SIZE ts;
+    GetTextExtentPoint32W(dc, label, (int)wcslen(label), &ts);
+    int lx = x0, ly = y1 + HANDLE_R + 3;
+    if (ly + ts.cy > ov.vh) ly = y0 - HANDLE_R - 3 - ts.cy;
+    if (ly < 0) ly = y0 + HANDLE_R + 3;
+    if (lx + ts.cx > ov.vw) lx = ov.vw - ts.cx;
+    if (lx < 0) lx = 0;
+    SetBkMode(dc, OPAQUE);
+    SetBkColor(dc, RGB(0, 0, 0));
+    SetTextColor(dc, RGB(255, 255, 255));
+    TextOutW(dc, lx, ly, label, (int)wcslen(label));
+    SelectObject(dc, of);
+
+    BitBlt(out, 0, 0, ov.vw, ov.vh, dc, 0, 0, SRCCOPY);
+}
+
+static void redraw(void) { InvalidateRect(ov.hwnd, NULL, FALSE); }
+
+static void finish(void) { DestroyWindow(ov.hwnd); }
+
+static void save(void)
+{
+    wchar_t dir[MAX_PATH], name[MAX_PATH], path[MAX_PATH * 2];
+    int x0, y0, x1, y1;
+
+    if (sel_empty(&ov.sel)) sel_full(&ov.sel, ov.img.w, ov.img.h);
+    sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
+    if (!screenshots_dir(dir, MAX_PATH)) GetCurrentDirectoryW(MAX_PATH, dir);
+    shot_file_name(&ov.when, dir, name, MAX_PATH);
+    if (!ask_save_path(ov.hwnd, dir, name, path, MAX_PATH * 2)) {
+        SetForegroundWindow(ov.hwnd);   /* cancelled: back to cropping */
+        return;
+    }
+    if (!save_png(&ov.img, x0, y0, x1, y1, path)) {
+        MessageBoxW(ov.hwnd, path, L"snipscr: could not save", MB_OK | MB_ICONERROR);
+        return;
+    }
+    finish();
+}
+
+/* 'e': save at once under the usual name, then open the file in the
+   editor Windows has for PNG (the shell's "edit" verb, else "open").  */
+static void save_and_edit(void)
+{
+    wchar_t dir[MAX_PATH], name[MAX_PATH], path[MAX_PATH * 2];
+    int x0, y0, x1, y1;
+
+    if (sel_empty(&ov.sel)) sel_full(&ov.sel, ov.img.w, ov.img.h);
+    sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
+    if (!screenshots_dir(dir, MAX_PATH)) GetCurrentDirectoryW(MAX_PATH, dir);
+    shot_file_name(&ov.when, dir, name, MAX_PATH);
+    swprintf(path, MAX_PATH * 2, L"%ls\\%ls", dir, name);
+    if (!save_png(&ov.img, x0, y0, x1, y1, path)) {
+        MessageBoxW(ov.hwnd, path, L"snipscr: could not save", MB_OK | MB_ICONERROR);
+        return;
+    }
+    finish();
+    if ((INT_PTR)ShellExecuteW(NULL, L"edit", path, NULL, dir, SW_SHOWNORMAL) <= 32)
+        ShellExecuteW(NULL, L"open", path, NULL, dir, SW_SHOWNORMAL);
+}
+
+static void key(WPARAM vk)
+{
+    int shift = GetKeyState(VK_SHIFT) < 0;
+    int step = shift ? 10 : 1;
+    int dx = 0, dy = 0;
+
+    switch (vk) {
+    case VK_ESCAPE: finish(); return;
+    case VK_RETURN: save(); return;
+    case 'E': save_and_edit(); return;
+    case VK_LEFT:  case 'H': dx = -step; break;
+    case VK_RIGHT: case 'L': dx = step; break;
+    case VK_UP:    case 'K': dy = -step; break;
+    case VK_DOWN:  case 'J': dy = step; break;
+    case 'O':
+        if (shift) sel_swap_horiz(&ov.sel); else sel_swap_diag(&ov.sel);
+        redraw();
+        return;
+    default: return;
+    }
+    sel_move(&ov.sel, dx, dy, ov.img.w, ov.img.h);
+    redraw();
+}
+
+static LPCWSTR cursor_for(int hit)
+{
+    switch (hit) {
+    case HIT_TL: case HIT_BR: return IDC_SIZENWSE;
+    case HIT_TR: case HIT_BL: return IDC_SIZENESW;
+    case HIT_L:  case HIT_R:  return IDC_SIZEWE;
+    case HIT_T:  case HIT_B:  return IDC_SIZENS;
+    default:                  return IDC_CROSS;
+    }
+}
+
+static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    int ix, iy;
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        paint(dc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN:
+        key(wp);
+        return 0;
+    case WM_LBUTTONDOWN: {
+        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+        int hit = sel_hit(&ov.sel, &ov.v, x, y, GRAB_TOL);
+        view_to_img(&ov.v, x, y, &ix, &iy);
+        sel_grab(&ov.sel, hit, ix, iy, &ov.dragx, &ov.dragy);
+        ov.dragging = 1;
+        SetCapture(hwnd);
+        redraw();
+        return 0;
+    }
+    case WM_MOUSEMOVE:
+        if (ov.dragging) {
+            view_to_img(&ov.v, GET_X_LPARAM(lp), GET_Y_LPARAM(lp), &ix, &iy);
+            sel_drag(&ov.sel, ix, iy, ov.dragx, ov.dragy);
+            redraw();
+        }
+        return 0;
+    case WM_LBUTTONUP:
+        if (ov.dragging) {
+            ov.dragging = 0;
+            ReleaseCapture();
+            /* A click without a drag: back to the whole image.  */
+            if (sel_empty(&ov.sel)) sel_full(&ov.sel, ov.img.w, ov.img.h);
+            redraw();
+        }
+        return 0;
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT) {
+            POINT p;
+            GetCursorPos(&p);
+            ScreenToClient(hwnd, &p);
+            int hit = ov.dragging ? HIT_NONE : sel_hit(&ov.sel, &ov.v, p.x, p.y, GRAB_TOL);
+            SetCursor(LoadCursorW(NULL, cursor_for(hit)));
+            return TRUE;
+        }
+        break;
+    case WM_DPICHANGED:
+        return 0;                       /* keep covering the virtual screen */
+    case WM_DESTROY:
+        cleanup();
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static int buffer(image_t *img, HDC *dc, HGDIOBJ *old)
+{
+    if (!image_new(img, ov.vw, ov.vh)) return 0;
+    *dc = CreateCompatibleDC(NULL);
+    *old = SelectObject(*dc, img->hbm);
+    return 1;
+}
+
+/* Bring the overlay to the front even though another program has focus.  */
+static void take_focus(HWND hwnd)
+{
+    HWND fg = GetForegroundWindow();
+    DWORD me = GetCurrentThreadId();
+    DWORD them = fg ? GetWindowThreadProcessId(fg, NULL) : me;
+    if (them != me) AttachThreadInput(me, them, TRUE);
+    SetForegroundWindow(hwnd);
+    SetActiveWindow(hwnd);
+    SetFocus(hwnd);
+    if (them != me) AttachThreadInput(me, them, FALSE);
+}
+
+int overlay_open(image_t *img, int windowmode, const RECT *where,
+                 const SYSTEMTIME *when)
+{
+    static int registered;
+    HINSTANCE inst = GetModuleHandleW(NULL);
+
+    if (ov.hwnd) { image_free(img); return 0; }
+    if (!registered) {
+        WNDCLASSW wc;
+        memset(&wc, 0, sizeof wc);
+        wc.lpfnWndProc = proc;
+        wc.hInstance = inst;
+        wc.hCursor = LoadCursorW(NULL, IDC_CROSS);
+        wc.lpszClassName = ov_class;
+        if (!RegisterClassW(&wc)) { image_free(img); return 0; }
+        registered = 1;
+    }
+
+    memset(&ov, 0, sizeof ov);
+    ov.img = *img;
+    memset(img, 0, sizeof *img);
+    ov.when = *when;
+    ov.vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    ov.vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    ov.vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    ov.vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+
+    if (windowmode)
+        view_fit(&ov.v, ov.img.w, ov.img.h,
+                 where->left - ov.vx + MARGIN, where->top - ov.vy + MARGIN,
+                 where->right - where->left - 2 * MARGIN,
+                 where->bottom - where->top - 2 * MARGIN);
+    else
+        view_fit(&ov.v, ov.img.w, ov.img.h,
+                 where->left - ov.vx, where->top - ov.vy,
+                 where->right - where->left, where->bottom - where->top);
+    sel_full(&ov.sel, ov.img.w, ov.img.h);
+
+    if (!buffer(&ov.bright, &ov.dcb, &ov.oldb)
+        || !buffer(&ov.dim, &ov.dcd, &ov.oldd)
+        || !buffer(&ov.back, &ov.dck, &ov.oldk)) {
+        cleanup();
+        return 0;
+    }
+    prepare();
+
+    ov.hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, ov_class,
+                              L"snipscr", WS_POPUP,
+                              ov.vx, ov.vy, ov.vw, ov.vh,
+                              NULL, NULL, inst, NULL);
+    if (!ov.hwnd) { cleanup(); return 0; }
+    ShowWindow(ov.hwnd, SW_SHOW);
+    UpdateWindow(ov.hwnd);
+    take_focus(ov.hwnd);
+    return 1;
+}

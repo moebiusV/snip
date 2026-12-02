@@ -1,0 +1,65 @@
+#! /bin/sh
+# configure -- set up the Makefile for snipscr.
+# snipscr is a Windows program, built with a mingw-w64 cross compiler (from
+# Linux or WSL) or natively under MSYS2.
+
+prefix=
+host=x86_64-w64-mingw32
+build_cc=${BUILD_CC:-cc}
+cflags=${CFLAGS:--O2 -Wall -Wextra}
+
+for arg; do
+    case $arg in
+    --prefix=*) prefix=${arg#*=} ;;
+    --host=*) host=${arg#*=} ;;
+    --help|-h)
+        cat <<USAGE
+Usage: ./configure [--prefix=DIR] [--host=TRIPLET]
+  --prefix=DIR     install under DIR (default: %LOCALAPPDATA%\\Programs\\snipscr
+                   when run under WSL, else /usr/local)
+  --host=TRIPLET   cross compiler prefix (default: x86_64-w64-mingw32)
+Variables: CC, WINDRES, BUILD_CC (native compiler for make check), CFLAGS
+USAGE
+        exit 0 ;;
+    *) echo "configure: unknown option $arg" >&2; exit 1 ;;
+    esac
+done
+
+find_tool() {
+    for t; do
+        if command -v "$t" >/dev/null 2>&1; then echo "$t"; return 0; fi
+    done
+    return 1
+}
+
+cc=${CC:-$(find_tool "$host-gcc" gcc)} || { echo "configure: no $host-gcc" >&2; exit 1; }
+windres=${WINDRES:-$(find_tool "$host-windres" windres)} || { echo "configure: no windres" >&2; exit 1; }
+command -v "$build_cc" >/dev/null 2>&1 || build_cc=gcc
+
+if [ -z "$prefix" ]; then
+    prefix=/usr/local
+    if command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
+        lad=$(cd /mnt/c 2>/dev/null; cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')
+        case $lad in
+        ?:\\*) prefix="$(wslpath "$lad")/Programs/snipscr" ;;
+        esac
+    fi
+fi
+
+echo "checking that $cc builds a Windows program..."
+tmp=conftest$$
+printf '#include <windows.h>\nint main(void){return GetTickCount()==0;}\n' > $tmp.c
+if ! $cc -o $tmp.exe $tmp.c >/dev/null 2>&1; then
+    rm -f $tmp.c $tmp.exe
+    echo "configure: $cc cannot build a Windows program" >&2
+    exit 1
+fi
+rm -f $tmp.c $tmp.exe
+
+sed -e "s|@prefix@|$prefix|g" -e "s|@CC@|$cc|g" -e "s|@WINDRES@|$windres|g" \
+    -e "s|@BUILD_CC@|$build_cc|g" -e "s|@CFLAGS@|$cflags|g" \
+    Makefile.in > Makefile
+{ echo "./configure $*"; echo "prefix=$prefix"; echo "CC=$cc"; } > config.log
+echo "prefix:   $prefix"
+echo "compiler: $cc"
+echo "configure: wrote Makefile"
