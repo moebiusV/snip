@@ -28,6 +28,7 @@ Cropping is done in the window's own pixels and the file is saved at full size.
 .PP
 Alt+PrintScr, Ctrl+PrintScr and Win+PrintScr are left to Windows.
 .SH CROPPING
+A bar at the foot of the screen lists the keys and what they do.
 .TP
 .B drag a corner or an edge
 moves it.
@@ -48,15 +49,17 @@ makes the opposite corner active, as in vim's visual mode.
 makes the other corner on the same side active, as in vim's visual block mode.
 .TP
 .B Enter
-opens the save dialog in the Screenshots folder of Pictures, with the name
-Windows gives a screenshot,
+saves at once in the Screenshots folder of Pictures, under the name Windows
+gives a screenshot,
 .BR "Screenshot YYYY-MM-DD HHMMSS.png" ,
-the time being when the key was pressed.  Enter again saves; the name can
-be changed first.  Cancel returns to cropping.
+the time being when the key was pressed, and closes.
+.TP
+.B Space
+opens the save dialog in that folder with that name, to change it first;
+Enter there saves, Cancel returns to cropping.
 .TP
 .B e
-saves at once, with no dialog, under that name in the Screenshots folder,
-and opens the file in the image editor Windows has for PNG files (the
+saves as Enter does and opens the file in the image editor Windows has for PNG files (the
 \(lqEdit\(rq of the file's right-click menu, or the program that opens PNG
 files when there is no Edit).  To use GIMP, make it that program.
 .TP

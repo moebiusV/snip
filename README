@@ -7,13 +7,14 @@ A small Windows program that replaces what the PrintScr key does:
   Shift+PrintScr  the focused window, all of it even off screen, fitted
                   to the monitor, and crop it
 
-Cropping: drag the corners or edges, or drag anywhere else for a new box;
-arrows or h j k l move the active corner (Shift: 10 pixels), o and O
-change corner as in vim's visual mode.  Enter opens the save dialog in
-Pictures\Screenshots with the usual name ("Screenshot 2026-12-01
-211856.png"), Enter again saves.  e saves at once under that name
-and opens it in the image editor set for PNG files.  c copies it to the clipboard
-(no file).  Esc throws the shot away.
+Cropping (a bar at the foot of the screen lists the keys): drag the
+corners or edges, or drag anywhere else for a new box; arrows or h j k l
+move the active corner (Shift: 10 pixels), o and O change corner as in
+vim's visual mode. Enter saves at once in Pictures\Screenshots with the
+usual name ("Screenshot 2026-12-01 211856.png"); Space opens the save
+dialog to change the name first. e saves at once under that name and
+opens it in the image editor set for PNG files. c copies it to the
+clipboard (no file). Esc throws the shot away.
 
 It is one .exe with no dependencies.  Installing it does not change the
 screenshot program already on the machine: snipscr only takes the key

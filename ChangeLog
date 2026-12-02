@@ -1,5 +1,11 @@
 2026-12-02  David Walther
 
+	* src/overlay.c (save): Enter saves at once under the usual name;
+	Space opens the save dialog; e as Enter, then the editor.
+	(key_bar): key bar at the foot of the screen.
+
+2026-12-02  David Walther
+
 	* src/overlay.c (clip): c copies the crop to the clipboard.
 	(save_and_edit): e saves under the usual name and opens the editor.
 

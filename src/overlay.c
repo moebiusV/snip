@@ -26,6 +26,9 @@ static struct {
     HGDIOBJ oldb, oldd, oldk;
     int dragging, dragx, dragy;
     SYSTEMTIME when;
+    RECT bar;                   /* monitor of the key bar, client coords */
+    int bar_top;
+    HFONT font;
 } ov;
 
 static const wchar_t ov_class[] = L"snipscr-overlay";
@@ -40,6 +43,7 @@ static void cleanup(void)
     image_free(&ov.bright);
     image_free(&ov.dim);
     image_free(&ov.back);
+    if (ov.font) DeleteObject(ov.font);
     image_free(&ov.img);
     memset(&ov, 0, sizeof ov);
 }
@@ -82,11 +86,56 @@ static void handle(HDC dc, int x, int y, int active)
     FrameRect(dc, &r, GetStockObject(BLACK_BRUSH));
 }
 
+/* The key bar, as at the foot of a classic text-mode program.  */
+static const struct { const wchar_t *key, *what; } keys[] = {
+    { L"Enter", L"Save" },
+    { L"Space", L"Save as…" },
+    { L"e", L"Save & edit" },
+    { L"c", L"Copy" },
+    { L"Esc", L"Cancel" },
+    { L"Drag", L"New box / corner" },
+    { L"←↓↑→ hjkl", L"Move corner" },
+    { L"Shift", L"×10" },
+    { L"o O", L"Other corner" },
+};
+
+static void key_bar(HDC dc)
+{
+    TEXTMETRICW tm;
+    GetTextMetricsW(dc, &tm);
+    int pad = tm.tmHeight / 4, h = tm.tmHeight + 2 * pad;
+    RECT bar = { ov.bar.left, ov.bar.bottom - h, ov.bar.right, ov.bar.bottom };
+    HBRUSH bg = CreateSolidBrush(RGB(40, 40, 48));
+    FillRect(dc, &bar, bg);
+    DeleteObject(bg);
+    SetBkMode(dc, OPAQUE);
+
+    int x = bar.left + pad, y = bar.top + pad;
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
+        wchar_t k[32], w[32];
+        SIZE ks, ws;
+        swprintf(k, 32, L" %ls ", keys[i].key);
+        swprintf(w, 32, L" %ls  ", keys[i].what);
+        GetTextExtentPoint32W(dc, k, (int)wcslen(k), &ks);
+        GetTextExtentPoint32W(dc, w, (int)wcslen(w), &ws);
+        if (x + ks.cx + ws.cx > bar.right) break;
+        SetBkColor(dc, RGB(210, 210, 210));
+        SetTextColor(dc, RGB(0, 0, 0));
+        TextOutW(dc, x, y, k, (int)wcslen(k));
+        x += ks.cx;
+        SetBkColor(dc, RGB(40, 40, 48));
+        SetTextColor(dc, RGB(235, 235, 235));
+        TextOutW(dc, x, y, w, (int)wcslen(w));
+        x += ws.cx;
+    }
+    ov.bar_top = bar.top;
+}
+
 static void paint(HDC out)
 {
     int x0, y0, x1, y1;
     HDC dc = ov.dck;
-    wchar_t label[128];
+    wchar_t label[64];
 
     BitBlt(dc, 0, 0, ov.vw, ov.vh, ov.dcd, 0, 0, SRCCOPY);
     sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
@@ -107,16 +156,19 @@ static void paint(HDC out)
         for (int j = 0; j < 2; j++)
             handle(dc, xs[i], ys[j], xs[i] == cx && ys[j] == cy);
 
-    swprintf(label, 128, L" %d \u00d7 %d    Enter save \u00b7 e edit \u00b7 c copy \u00b7 "
-             L"Esc cancel \u00b7 drag \u00b7 arrows/hjkl \u00b7 o O ", iw, ih);
-    HGDIOBJ of = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+    HGDIOBJ of = SelectObject(dc, ov.font ? ov.font : GetStockObject(DEFAULT_GUI_FONT));
+    key_bar(dc);
+
+    /* The size, beside the box, kept clear of the key bar.  */
+    swprintf(label, 64, L" %d × %d ", iw, ih);
     SIZE ts;
     GetTextExtentPoint32W(dc, label, (int)wcslen(label), &ts);
     int lx = x0, ly = y1 + HANDLE_R + 3;
-    if (ly + ts.cy > ov.vh) ly = y0 - HANDLE_R - 3 - ts.cy;
-    if (ly < 0) ly = y0 + HANDLE_R + 3;
     if (lx + ts.cx > ov.vw) lx = ov.vw - ts.cx;
     if (lx < 0) lx = 0;
+    int limit = lx + ts.cx > ov.bar.left && lx < ov.bar.right ? ov.bar_top : ov.vh;
+    if (ly + ts.cy > limit) ly = y0 - HANDLE_R - 3 - ts.cy;
+    if (ly < 0) ly = y0 + HANDLE_R + 3;
     SetBkMode(dc, OPAQUE);
     SetBkColor(dc, RGB(0, 0, 0));
     SetTextColor(dc, RGB(255, 255, 255));
@@ -130,7 +182,13 @@ static void redraw(void) { InvalidateRect(ov.hwnd, NULL, FALSE); }
 
 static void finish(void) { DestroyWindow(ov.hwnd); }
 
-static void save(void)
+enum { SAVE_NOW, SAVE_AS, SAVE_EDIT };
+
+/* Enter: save at once under the usual name in the Screenshots folder.
+   Space: the save dialog, with that name to change; Cancel returns to
+   cropping.  e: as Enter, then open the file in the editor Windows has
+   for PNG (the shell's "edit" verb, else "open").  */
+static void save(int how)
 {
     wchar_t dir[MAX_PATH], name[MAX_PATH], path[MAX_PATH * 2];
     int x0, y0, x1, y1;
@@ -139,35 +197,21 @@ static void save(void)
     sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
     if (!screenshots_dir(dir, MAX_PATH)) GetCurrentDirectoryW(MAX_PATH, dir);
     shot_file_name(&ov.when, dir, name, MAX_PATH);
-    if (!ask_save_path(ov.hwnd, dir, name, path, MAX_PATH * 2)) {
-        SetForegroundWindow(ov.hwnd);   /* cancelled: back to cropping */
-        return;
+    if (how == SAVE_AS) {
+        if (!ask_save_path(ov.hwnd, dir, name, path, MAX_PATH * 2)) {
+            SetForegroundWindow(ov.hwnd);
+            return;
+        }
+    } else {
+        swprintf(path, MAX_PATH * 2, L"%ls\\%ls", dir, name);
     }
     if (!save_png(&ov.img, x0, y0, x1, y1, path)) {
         MessageBoxW(ov.hwnd, path, L"snipscr: could not save", MB_OK | MB_ICONERROR);
         return;
     }
     finish();
-}
-
-/* 'e': save at once under the usual name, then open the file in the
-   editor Windows has for PNG (the shell's "edit" verb, else "open").  */
-static void save_and_edit(void)
-{
-    wchar_t dir[MAX_PATH], name[MAX_PATH], path[MAX_PATH * 2];
-    int x0, y0, x1, y1;
-
-    if (sel_empty(&ov.sel)) sel_full(&ov.sel, ov.img.w, ov.img.h);
-    sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
-    if (!screenshots_dir(dir, MAX_PATH)) GetCurrentDirectoryW(MAX_PATH, dir);
-    shot_file_name(&ov.when, dir, name, MAX_PATH);
-    swprintf(path, MAX_PATH * 2, L"%ls\\%ls", dir, name);
-    if (!save_png(&ov.img, x0, y0, x1, y1, path)) {
-        MessageBoxW(ov.hwnd, path, L"snipscr: could not save", MB_OK | MB_ICONERROR);
-        return;
-    }
-    finish();
-    if ((INT_PTR)ShellExecuteW(NULL, L"edit", path, NULL, dir, SW_SHOWNORMAL) <= 32)
+    if (how == SAVE_EDIT
+        && (INT_PTR)ShellExecuteW(NULL, L"edit", path, NULL, dir, SW_SHOWNORMAL) <= 32)
         ShellExecuteW(NULL, L"open", path, NULL, dir, SW_SHOWNORMAL);
 }
 
@@ -216,8 +260,9 @@ static void key(WPARAM vk)
 
     switch (vk) {
     case VK_ESCAPE: finish(); return;
-    case VK_RETURN: save(); return;
-    case 'E': save_and_edit(); return;
+    case VK_RETURN: save(SAVE_NOW); return;
+    case VK_SPACE: save(SAVE_AS); return;
+    case 'E': save(SAVE_EDIT); return;
     case 'C': clip(); return;
     case VK_LEFT:  case 'H': dx = -step; break;
     case VK_RIGHT: case 'L': dx = step; break;
@@ -365,6 +410,20 @@ int overlay_open(image_t *img, int windowmode, const RECT *where,
                  where->right - where->left, where->bottom - where->top);
     sel_full(&ov.sel, ov.img.w, ov.img.h);
 
+    /* The key bar goes on the monitor of the window snapped, or the one
+       the mouse is on.  */
+    if (windowmode) {
+        ov.bar = *where;
+    } else {
+        MONITORINFO mi;
+        POINT p;
+        GetCursorPos(&p);
+        mi.cbSize = sizeof mi;
+        GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &mi);
+        ov.bar = mi.rcMonitor;
+    }
+    OffsetRect(&ov.bar, -ov.vx, -ov.vy);
+
     if (!buffer(&ov.bright, &ov.dcb, &ov.oldb)
         || !buffer(&ov.dim, &ov.dcd, &ov.oldd)
         || !buffer(&ov.back, &ov.dck, &ov.oldk)) {
@@ -378,6 +437,14 @@ int overlay_open(image_t *img, int windowmode, const RECT *where,
                               ov.vx, ov.vy, ov.vw, ov.vh,
                               NULL, NULL, inst, NULL);
     if (!ov.hwnd) { cleanup(); return 0; }
+    {
+        typedef UINT (WINAPI *dpi_fn)(HWND);
+        dpi_fn get_dpi = (dpi_fn)(void *)GetProcAddress(GetModuleHandleW(L"user32.dll"),
+                                                        "GetDpiForWindow");
+        UINT dpi = get_dpi ? get_dpi(ov.hwnd) : 96;
+        ov.font = CreateFontW(-MulDiv(10, dpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0,
+                              DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    }
     ShowWindow(ov.hwnd, SW_SHOW);
     UpdateWindow(ov.hwnd);
     take_focus(ov.hwnd);
