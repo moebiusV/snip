@@ -116,33 +116,44 @@ void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy)
     if (dragy) s->cy = iy;
 }
 
-int accel_step(long ms)
+double key_speed(double held_s)
 {
-    if (ms <= ACCEL_SLOW_MS) return 1;
-    if (ms >= ACCEL_SLOW_MS + ACCEL_RAMP_MS) return ACCEL_MAX;
-    return 1 + (int)((ms - ACCEL_SLOW_MS) * (ACCEL_MAX - 1) / ACCEL_RAMP_MS);
+    if (held_s < MOVE_WAIT_S) return 0;
+    double u = (held_s - MOVE_WAIT_S) / MOVE_RAMP_S;
+    if (u >= 1) return SPEED_TOP;
+    u = u * u * (3 - 2 * u);                    /* smoothstep */
+    return SPEED_START + (SPEED_TOP - SPEED_START) * u;
 }
 
-/* The step along one axis from POS in direction DIR, braked for the
-   border (0 or LIMIT) and for the anchor at ANCHOR.  */
-static int braked(int pos, int dir, int anchor, int limit, int step)
+double axis_speed(double v, int pos, int dir, int anchor, int limit)
 {
-    if (dir == 0) return 0;
-    int d = dir < 0 ? pos : limit - pos;                /* to the border */
-    if ((dir < 0 && anchor <= pos) || (dir > 0 && anchor >= pos)) {
-        int da = dir < 0 ? pos - anchor : anchor - pos; /* to the anchor */
-        if (da < d) d = da;
+    int d = dir < 0 ? pos : limit - pos;        /* to the border ahead */
+    int da = abs(pos - anchor);                 /* to the anchor, either side */
+    if (da < d) d = da;
+    double cap = d / BRAKE_TAU_S;
+    if (cap < SPEED_CREEP) cap = SPEED_CREEP;
+    return v < cap ? v : cap;
+}
+
+int axis_advance(int pos, int dir, int anchor, int limit,
+                 double v, double dt, double *frac)
+{
+    if (dir == 0 || v <= 0) { *frac = 0; return pos; }
+    double move = axis_speed(v, pos, dir, anchor, limit) * dt + *frac;
+    int n = (int)move;
+    *frac = move - n;
+    int np = pos + dir * n;
+    /* Stop on the anchor's line rather than jump across it.  */
+    if ((dir < 0 && anchor < pos && np < anchor)
+        || (dir > 0 && anchor > pos && np > anchor)) {
+        np = anchor;
+        *frac = 0;
     }
-    int cap = d / BRAKE_DIV;
-    if (cap < 1) cap = 1;
-    if (step > cap) step = cap;
-    return dir * step;
-}
-
-void sel_move_braked(sel_t *s, int dirx, int diry, int step, int w, int h)
-{
-    sel_move(s, braked(s->cx, dirx, s->ax, w, step),
-             braked(s->cy, diry, s->ay, h, step), w, h);
+    if (np < 0 || np > limit) {
+        np = clamp(np, 0, limit);
+        *frac = 0;
+    }
+    return np;
 }
 
 int shot_name(char *buf, size_t n, int Y, int M, int D, int hh, int mm, int ss)

@@ -16,7 +16,7 @@ WINDRES = @WINDRES@
 BUILD_CC = @BUILD_CC@
 CFLAGS = @CFLAGS@
 LDFLAGS = -municode -mwindows -static
-LIBS = -lgdiplus -lcomdlg32 -lshell32 -ldwmapi -lole32 -lgdi32 -luser32 -ladvapi32
+LIBS = -lwinmm -lgdiplus -lcomdlg32 -lshell32 -ldwmapi -lole32 -lgdi32 -luser32 -ladvapi32
 INSTALL = install
 
 OBJS = src/main.o src/capture.o src/overlay.o src/save.o src/crop.o src/snipscr-rc.o

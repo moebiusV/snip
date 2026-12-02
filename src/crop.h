@@ -45,20 +45,28 @@ int  sel_hit(const sel_t *s, const view_t *v, int vx, int vy, int tol);
 void sel_grab(sel_t *s, int hit, int ix, int iy, int *dragx, int *dragy);
 void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy);
 
-/* Pixels per key repeat after a key has been held MS milliseconds:
-   1 for a tap and for the first ACCEL_SLOW_MS of holding, then rising
-   evenly to ACCEL_MAX over ACCEL_RAMP_MS.  */
-#define ACCEL_SLOW_MS 250       /* counted from the first press */
-#define ACCEL_RAMP_MS 750
-#define ACCEL_MAX     10
-int  accel_step(long ms);
+/* Held-key motion.  A tap moves one pixel; a key held longer than
+   MOVE_WAIT_S moves the corner continuously, its speed easing (smoothstep)
+   from SPEED_START to SPEED_TOP pixels a second over MOVE_RAMP_S.  */
+#define MOVE_WAIT_S  0.200
+#define MOVE_RAMP_S  0.400
+#define SPEED_START  30.0
+#define SPEED_TOP    300.0
+double key_speed(double held_s);
 
-/* Move the active corner STEP pixels in direction (dirx, diry), each -1, 0
-   or 1, braking as it nears the image border or the anchor's line: a step
-   is at most a quarter of the distance left (but at least 1), so the
-   corner glides in and never jumps past either.  */
-#define BRAKE_DIV 4
-void sel_move_braked(sel_t *s, int dirx, int diry, int step, int w, int h);
+/* Braking: the speed is at most the distance to the border ahead, or to
+   the anchor's line (on either side), divided by BRAKE_TAU_S, and at least
+   SPEED_CREEP; the corner eases in to the border, eases in to the anchor,
+   creeps across it and eases out again.  */
+#define BRAKE_TAU_S  0.12
+#define SPEED_CREEP  20.0
+double axis_speed(double v, int pos, int dir, int anchor, int limit);
+
+/* Move one coordinate POS in direction DIR (-1, 0, 1) at speed V for DT
+   seconds, braked as above, never past the border and never past the
+   anchor in one move.  *FRAC carries the part of a pixel left over.  */
+int  axis_advance(int pos, int dir, int anchor, int limit,
+                  double v, double dt, double *frac);
 
 /* "Screenshot YYYY-MM-DD HHMMSS.png", the name Windows gives.  */
 int  shot_name(char *buf, size_t n, int Y, int M, int D,

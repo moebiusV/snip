@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <mmsystem.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -29,6 +30,10 @@ static struct {
     RECT bar;                   /* monitor of the key bar, client coords */
     int bar_top;
     HFONT font;
+    int held[4];                /* direction keys down, and since when */
+    double since[4];
+    double fracx, fracy, last;  /* motion: pixel fractions, last frame */
+    int moving;
 } ov;
 
 static const wchar_t ov_class[] = L"snipscr-overlay";
@@ -252,37 +257,116 @@ static void clip(void)
     finish();
 }
 
-static void key(WPARAM vk, LPARAM lp)
-{
-    static WPARAM held;                 /* key being held, and since when */
-    static LONG held_since;
-    int shift = GetKeyState(VK_SHIFT) < 0;
-    int repeat = (lp & (1L << 30)) != 0;
-    if (!repeat || vk != held) {
-        held = vk;
-        held_since = GetMessageTime();
-    }
-    int step = accel_step(GetMessageTime() - held_since) * (shift ? 10 : 1);
-    int dirx = 0, diry = 0;
+/* ---- keyboard motion ------------------------------------------------
+   A tap moves the active corner one pixel (ten with Shift) at once.  A key
+   held down then moves it continuously: a frame timer advances it by speed
+   times elapsed time, so it glides instead of stepping with the key
+   repeat (which is ignored).  */
 
+enum { DIR_L, DIR_R, DIR_U, DIR_D, NDIR };
+#define FRAME_MS 10
+
+static double now_s(void)
+{
+    static LARGE_INTEGER f;
+    LARGE_INTEGER c;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / f.QuadPart;
+}
+
+static int dir_of(WPARAM vk)
+{
+    switch (vk) {
+    case VK_LEFT:  case 'H': return DIR_L;
+    case VK_RIGHT: case 'L': return DIR_R;
+    case VK_UP:    case 'K': return DIR_U;
+    case VK_DOWN:  case 'J': return DIR_D;
+    }
+    return -1;
+}
+
+static void motion_stop(void)
+{
+    if (ov.moving) {
+        KillTimer(ov.hwnd, 1);
+        timeEndPeriod(1);
+        ov.moving = 0;
+    }
+    memset(ov.held, 0, sizeof ov.held);
+    ov.fracx = ov.fracy = 0;
+}
+
+/* Speed along one axis from the keys held for it.  */
+static int axis_dir(int neg, int pos, double t, double *v)
+{
+    int dir = (ov.held[pos] != 0) - (ov.held[neg] != 0);
+    double since = dir < 0 ? ov.since[neg] : ov.since[pos];
+    *v = dir ? key_speed(t - since) * (GetKeyState(VK_SHIFT) < 0 ? 10 : 1) : 0;
+    return dir;
+}
+
+static void motion_frame(void)
+{
+    double t = now_s(), dt = t - ov.last, vx, vy;
+    if (dt > 0.05) dt = 0.05;                   /* after a stall, no leap */
+    ov.last = t;
+    int dx = axis_dir(DIR_L, DIR_R, t, &vx), dy = axis_dir(DIR_U, DIR_D, t, &vy);
+    int cx = axis_advance(ov.sel.cx, dx, ov.sel.ax, ov.img.w, vx, dt, &ov.fracx);
+    int cy = axis_advance(ov.sel.cy, dy, ov.sel.ay, ov.img.h, vy, dt, &ov.fracy);
+    if (cx != ov.sel.cx || cy != ov.sel.cy) {
+        ov.sel.cx = cx;
+        ov.sel.cy = cy;
+        redraw();
+        UpdateWindow(ov.hwnd);
+    }
+}
+
+static void key_down(WPARAM vk, LPARAM lp)
+{
+    int shift = GetKeyState(VK_SHIFT) < 0;
+    int d = dir_of(vk);
+
+    if (d >= 0) {
+        if (lp & (1L << 30)) return;            /* key repeat: the timer moves */
+        static const int ddx[NDIR] = { -1, 1, 0, 0 }, ddy[NDIR] = { 0, 0, -1, 1 };
+        sel_move(&ov.sel, ddx[d] * (shift ? 10 : 1), ddy[d] * (shift ? 10 : 1),
+                 ov.img.w, ov.img.h);
+        ov.held[d] = 1;
+        ov.since[d] = now_s();
+        if (d <= DIR_R) ov.fracx = 0; else ov.fracy = 0;
+        if (!ov.moving) {
+            timeBeginPeriod(1);
+            SetTimer(ov.hwnd, 1, FRAME_MS, NULL);
+            ov.moving = 1;
+            ov.last = now_s();
+        }
+        redraw();
+        return;
+    }
     switch (vk) {
     case VK_ESCAPE: case 'Q': finish(); return;
     case VK_RETURN: save(SAVE_NOW); return;
     case VK_SPACE: save(SAVE_AS); return;
     case 'E': save(SAVE_EDIT); return;
     case 'C': clip(); return;
-    case VK_LEFT:  case 'H': dirx = -1; break;
-    case VK_RIGHT: case 'L': dirx = 1; break;
-    case VK_UP:    case 'K': diry = -1; break;
-    case VK_DOWN:  case 'J': diry = 1; break;
     case 'O':
+        motion_stop();
         if (shift) sel_swap_horiz(&ov.sel); else sel_swap_diag(&ov.sel);
         redraw();
         return;
-    default: return;
     }
-    sel_move_braked(&ov.sel, dirx, diry, step, ov.img.w, ov.img.h);
-    redraw();
+}
+
+static void key_up(WPARAM vk)
+{
+    int d = dir_of(vk);
+    if (d < 0) return;
+    ov.held[d] = 0;
+    if (!ov.held[DIR_L] && !ov.held[DIR_R]) ov.fracx = 0;
+    if (!ov.held[DIR_U] && !ov.held[DIR_D]) ov.fracy = 0;
+    for (int i = 0; i < NDIR; i++) if (ov.held[i]) return;
+    motion_stop();
 }
 
 static LPCWSTR cursor_for(int hit)
@@ -311,7 +395,17 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
-        key(wp, lp);
+        key_down(wp, lp);
+        return 0;
+    case WM_KEYUP:
+    case WM_SYSKEYUP:
+        key_up(wp);
+        return 0;
+    case WM_TIMER:
+        if (wp == 1) motion_frame();
+        return 0;
+    case WM_KILLFOCUS:
+        motion_stop();
         return 0;
     case WM_LBUTTONDOWN: {
         int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
@@ -352,6 +446,7 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_DPICHANGED:
         return 0;                       /* keep covering the virtual screen */
     case WM_DESTROY:
+        motion_stop();
         cleanup();
         return 0;
     }

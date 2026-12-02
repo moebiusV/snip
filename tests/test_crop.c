@@ -110,44 +110,69 @@ int main(void)
     view_fit(&v, 300, 200, 10, 20, 1000, 800);
     EQ((long)v.s, 1); EQ(v.ox, 10 + 350); EQ(v.oy, 20 + 300);
 
-    /* Acceleration: taps and a short hold move 1, a long hold up to 10.  */
-    EQ(accel_step(0), 1);
-    EQ(accel_step(ACCEL_SLOW_MS), 1);
-    EQ(accel_step(ACCEL_SLOW_MS + ACCEL_RAMP_MS / 2), 1 + (ACCEL_MAX - 1) / 2);
-    EQ(accel_step(ACCEL_SLOW_MS + ACCEL_RAMP_MS), ACCEL_MAX);
-    EQ(accel_step(60000), ACCEL_MAX);
-    for (long ms = 0, last = 1; ms < 3000; ms += 33) {
-        long s = accel_step(ms);
-        if (s < last) { printf("accel falls at %ld ms\n", ms); fails++; }
-        last = s;
+    /* Held-key speed: nothing during the wait, then a smooth rise.  */
+    if (key_speed(0) != 0 || key_speed(MOVE_WAIT_S * 0.99) != 0) {
+        printf("moves during the wait\n"); fails++;
+    }
+    EQ((long)key_speed(MOVE_WAIT_S), (long)SPEED_START);
+    EQ((long)key_speed(MOVE_WAIT_S + MOVE_RAMP_S), (long)SPEED_TOP);
+    EQ((long)key_speed(60), (long)SPEED_TOP);
+    {
+        double last = SPEED_START, lastd = 0, maxd = 0;
+        for (double t2 = MOVE_WAIT_S; t2 < MOVE_WAIT_S + MOVE_RAMP_S + 0.1; t2 += 0.001) {
+            double v = key_speed(t2), d = v - last;
+            if (v < last - 1e-9) { printf("speed falls at %g\n", t2); fails++; break; }
+            if (d > maxd) maxd = d;
+            lastd = d;
+            last = v;
+        }
+        (void)lastd;
+        /* smooth: no 1 ms change bigger than 1.5 times the average slope */
+        if (maxd > 1.5 * (SPEED_TOP - SPEED_START) / (MOVE_RAMP_S * 1000)) {
+            printf("speed jumps by %g in 1 ms\n", maxd); fails++;
+        }
     }
 
-    /* Braking: far from everything the full step; near the border or the
-       anchor at most a quarter of what is left, ending in single pixels,
-       never past either.  */
-    sel_full(&s, 1000, 800);
-    s.ax = 100; s.ay = 100; s.cx = 500; s.cy = 400;
-    sel_move_braked(&s, 1, 0, 10, 1000, 800);
-    EQ(s.cx, 510);
-    s.cx = 980;                                 /* 20 from the border */
-    sel_move_braked(&s, 1, 0, 10, 1000, 800);
-    EQ(s.cx, 985);
-    for (int i = 0; i < 100; i++) sel_move_braked(&s, 1, 0, 10, 1000, 800);
-    EQ(s.cx, 1000);
-    s.cx = 120;                                 /* 20 right of the anchor */
-    sel_move_braked(&s, -1, 0, 10, 1000, 800);
-    EQ(s.cx, 115);
-    for (int i = 0; i < 6; i++) sel_move_braked(&s, -1, 0, 10, 1000, 800);
-    EQ(s.cx >= 100, 1);                         /* glided in, not jumped over */
-    for (int i = 0; i < 50 && s.cx > 100; i++) sel_move_braked(&s, -1, 0, 10, 1000, 800);
-    EQ(s.cx, 100);
-    sel_move_braked(&s, -1, 0, 10, 1000, 800);  /* crosses one pixel at a time */
-    EQ(s.cx, 99);
-    sel_move_braked(&s, -1, 0, 10, 1000, 800);  /* then braked for the border */
-    EQ(s.cx, 89);
-    s.cy = 30;
-    sel_move_braked(&s, 0, -1, 100, 1000, 800); /* Shift-sized step, 30 left */
-    EQ(s.cy, 23);
+    /* Motion at 100 frames a second.  */
+    {
+        double frac = 0;
+        int x = 500;
+        /* Far from everything: top speed, 3 px a frame.  */
+        x = axis_advance(x, 1, 100, 1000, SPEED_TOP, 0.01, &frac);
+        EQ(x, 503);
+        /* Slow speed: whole pixels only, the rest carried over.  */
+        frac = 0; x = 500;
+        for (int i = 0; i < 10; i++) x = axis_advance(x, 1, 100, 1000, SPEED_START, 0.01, &frac);
+        EQ(x >= 502 && x <= 503, 1);            /* 0.3 px a frame */
+        /* Glides in to the border: reaches it, never passes, slows down.  */
+        frac = 0; x = 900;
+        int prev = x, maxlate = 0, frames = 0;
+        while (x < 1000 && frames < 1000) {
+            x = axis_advance(x, 1, 100, 1000, SPEED_TOP, 0.01, &frac);
+            if (x > 990 && x - prev > maxlate) maxlate = x - prev;
+            prev = x; frames++;
+        }
+        EQ(x, 1000);
+        EQ(maxlate <= 1, 1);
+        /* Eases in to the anchor, stops on it, then creeps across.  */
+        frac = 0; x = 200;
+        frames = 0;
+        while (x > 100 && frames < 1000) {
+            x = axis_advance(x, -1, 100, 1000, SPEED_TOP, 0.01, &frac);
+            frames++;
+        }
+        EQ(x, 100);
+        int x2 = x;
+        for (int i = 0; i < 5; i++) x2 = axis_advance(x2, -1, 100, 1000, SPEED_TOP, 0.01, &frac);
+        EQ(x2 < 100 && x2 >= 99, 1);            /* creeping, 20 px/s */
+        /* and eases out: later frames faster than the first ones */
+        for (int i = 0; i < 30; i++) x2 = axis_advance(x2, -1, 100, 1000, SPEED_TOP, 0.01, &frac);
+        EQ(x2 < 95, 1);
+        /* Never below 0.  */
+        frac = 0; x = 3;
+        for (int i = 0; i < 100; i++) x = axis_advance(x, -1, 500, 1000, 3000, 0.01, &frac);
+        EQ(x, 0);
+    }
 
     shot_name(name, sizeof name, 2026, 12, 1, 21, 18, 56);
     if (strcmp(name, "Screenshot 2026-12-01 211856.png") != 0) {

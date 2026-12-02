@@ -1,5 +1,15 @@
 2026-12-02  David Walther
 
+	* src/crop.c (key_speed, axis_speed, axis_advance): held keys move
+	the corner continuously, the speed easing (smoothstep) from 30 to
+	300 px/s over 0.4 s after a 0.2 s wait, and braking in proportion
+	to the distance left.  Replaces accel_step and sel_move_braked.
+	* src/overlay.c (key_down, key_up, motion_frame): a frame timer
+	moves the corner while a key is held; key repeat is ignored.
+	* Makefile.in (LIBS): -lwinmm for timeBeginPeriod.
+
+2026-12-02  David Walther
+
 	* src/crop.h (ACCEL_SLOW_MS, ACCEL_RAMP_MS): 250 ms wait, 750 ms ramp.
 
 2026-12-02  David Walther
