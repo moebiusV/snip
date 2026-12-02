@@ -48,11 +48,17 @@ void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy);
 /* Pixels per key repeat after a key has been held MS milliseconds:
    1 for a tap and for the first ACCEL_SLOW_MS of holding, then rising
    evenly to ACCEL_MAX over ACCEL_RAMP_MS.  */
-#define ACCEL_SLOW_MS 1000      /* counted from the first press, so it
-                                   includes Windows' repeat delay */
-#define ACCEL_RAMP_MS 1000
+#define ACCEL_SLOW_MS 300       /* counted from the first press */
+#define ACCEL_RAMP_MS 500
 #define ACCEL_MAX     10
 int  accel_step(long ms);
+
+/* Move the active corner STEP pixels in direction (dirx, diry), each -1, 0
+   or 1, braking as it nears the image border or the anchor's line: a step
+   is at most a quarter of the distance left (but at least 1), so the
+   corner glides in and never jumps past either.  */
+#define BRAKE_DIV 4
+void sel_move_braked(sel_t *s, int dirx, int diry, int step, int w, int h);
 
 /* "Screenshot YYYY-MM-DD HHMMSS.png", the name Windows gives.  */
 int  shot_name(char *buf, size_t n, int Y, int M, int D,

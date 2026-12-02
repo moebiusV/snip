@@ -46,8 +46,11 @@ puts the box back around the whole picture.
 .TP
 .BR "arrow keys" ", " h " " j " " k " " l
 move the active corner (drawn in orange) by one pixel, ten with Shift.
-Held down, a key starts at one pixel a step and after a second speeds up
-to ten (a hundred with Shift), so slow taps stay single pixels.
+Held down, a key starts at one pixel a step and soon speeds up to ten
+(a hundred with Shift), so slow taps stay single pixels.  Near the edge of
+the picture, or near the other side of the box, it slows down again (a step
+is at most a quarter of the distance left), so it glides in to the edge and
+ends in single pixels.
 At first the active corner is the bottom right one, and after a drag it is
 the corner that was dragged.
 .TP
@@ -76,7 +79,7 @@ files when there is no Edit).  To use GIMP, make it that program.
 copies the cropped picture to the clipboard, to paste into another program,
 and closes; no file is saved.
 .TP
-.B Esc
+.BR Esc ", " q
 discards the screenshot.
 .SH OPTIONS
 .TP

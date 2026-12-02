@@ -1,5 +1,11 @@
 2026-12-02  David Walther
 
+	* src/crop.c (sel_move_braked): slow down near the border and the
+	anchor.  (accel_step): speed up sooner (300 ms, ramp 500 ms).
+	* src/overlay.c (key): q cancels as Esc does.
+
+2026-12-02  David Walther
+
 	* src/crop.c (accel_step): acceleration for a held arrow or hjkl key.
 	* src/overlay.c (key): use it.
 	* tests/test_crop.c: test it.

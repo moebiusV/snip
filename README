@@ -14,7 +14,7 @@ vim's visual mode. Enter saves at once in Pictures\Screenshots with the
 usual name ("Screenshot 2026-12-01 211856.png"); Space opens the save
 dialog to change the name first. e saves at once under that name and
 opens it in the image editor set for PNG files. c copies it to the
-clipboard (no file). Esc throws the shot away.
+clipboard (no file). Esc or q throws the shot away.
 
 If your PrtSc key opens Snip & Sketch, it may be sending Win+Shift+S
 (Lenovo laptops do): snipscr takes that too.  `snipscr.exe --trace LOG`

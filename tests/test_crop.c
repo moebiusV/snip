@@ -122,6 +122,33 @@ int main(void)
         last = s;
     }
 
+    /* Braking: far from everything the full step; near the border or the
+       anchor at most a quarter of what is left, ending in single pixels,
+       never past either.  */
+    sel_full(&s, 1000, 800);
+    s.ax = 100; s.ay = 100; s.cx = 500; s.cy = 400;
+    sel_move_braked(&s, 1, 0, 10, 1000, 800);
+    EQ(s.cx, 510);
+    s.cx = 980;                                 /* 20 from the border */
+    sel_move_braked(&s, 1, 0, 10, 1000, 800);
+    EQ(s.cx, 985);
+    for (int i = 0; i < 100; i++) sel_move_braked(&s, 1, 0, 10, 1000, 800);
+    EQ(s.cx, 1000);
+    s.cx = 120;                                 /* 20 right of the anchor */
+    sel_move_braked(&s, -1, 0, 10, 1000, 800);
+    EQ(s.cx, 115);
+    for (int i = 0; i < 6; i++) sel_move_braked(&s, -1, 0, 10, 1000, 800);
+    EQ(s.cx >= 100, 1);                         /* glided in, not jumped over */
+    for (int i = 0; i < 50 && s.cx > 100; i++) sel_move_braked(&s, -1, 0, 10, 1000, 800);
+    EQ(s.cx, 100);
+    sel_move_braked(&s, -1, 0, 10, 1000, 800);  /* crosses one pixel at a time */
+    EQ(s.cx, 99);
+    sel_move_braked(&s, -1, 0, 10, 1000, 800);  /* then braked for the border */
+    EQ(s.cx, 89);
+    s.cy = 30;
+    sel_move_braked(&s, 0, -1, 100, 1000, 800); /* Shift-sized step, 30 left */
+    EQ(s.cy, 23);
+
     shot_name(name, sizeof name, 2026, 12, 1, 21, 18, 56);
     if (strcmp(name, "Screenshot 2026-12-01 211856.png") != 0) {
         printf("name: %s\n", name);

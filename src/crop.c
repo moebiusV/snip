@@ -123,6 +123,28 @@ int accel_step(long ms)
     return 1 + (int)((ms - ACCEL_SLOW_MS) * (ACCEL_MAX - 1) / ACCEL_RAMP_MS);
 }
 
+/* The step along one axis from POS in direction DIR, braked for the
+   border (0 or LIMIT) and for the anchor at ANCHOR.  */
+static int braked(int pos, int dir, int anchor, int limit, int step)
+{
+    if (dir == 0) return 0;
+    int d = dir < 0 ? pos : limit - pos;                /* to the border */
+    if ((dir < 0 && anchor <= pos) || (dir > 0 && anchor >= pos)) {
+        int da = dir < 0 ? pos - anchor : anchor - pos; /* to the anchor */
+        if (da < d) d = da;
+    }
+    int cap = d / BRAKE_DIV;
+    if (cap < 1) cap = 1;
+    if (step > cap) step = cap;
+    return dir * step;
+}
+
+void sel_move_braked(sel_t *s, int dirx, int diry, int step, int w, int h)
+{
+    sel_move(s, braked(s->cx, dirx, s->ax, w, step),
+             braked(s->cy, diry, s->ay, h, step), w, h);
+}
+
 int shot_name(char *buf, size_t n, int Y, int M, int D, int hh, int mm, int ss)
 {
     return snprintf(buf, n, "Screenshot %04d-%02d-%02d %02d%02d%02d.png",

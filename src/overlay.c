@@ -92,7 +92,7 @@ static const struct { const wchar_t *key, *what; } keys[] = {
     { L"Space", L"Save as…" },
     { L"e", L"Save & edit" },
     { L"c", L"Copy" },
-    { L"Esc", L"Cancel" },
+    { L"Esc q", L"Cancel" },
     { L"Drag", L"New box / corner" },
     { L"←↓↑→ hjkl", L"Move corner" },
     { L"Shift", L"×10" },
@@ -263,25 +263,25 @@ static void key(WPARAM vk, LPARAM lp)
         held_since = GetMessageTime();
     }
     int step = accel_step(GetMessageTime() - held_since) * (shift ? 10 : 1);
-    int dx = 0, dy = 0;
+    int dirx = 0, diry = 0;
 
     switch (vk) {
-    case VK_ESCAPE: finish(); return;
+    case VK_ESCAPE: case 'Q': finish(); return;
     case VK_RETURN: save(SAVE_NOW); return;
     case VK_SPACE: save(SAVE_AS); return;
     case 'E': save(SAVE_EDIT); return;
     case 'C': clip(); return;
-    case VK_LEFT:  case 'H': dx = -step; break;
-    case VK_RIGHT: case 'L': dx = step; break;
-    case VK_UP:    case 'K': dy = -step; break;
-    case VK_DOWN:  case 'J': dy = step; break;
+    case VK_LEFT:  case 'H': dirx = -1; break;
+    case VK_RIGHT: case 'L': dirx = 1; break;
+    case VK_UP:    case 'K': diry = -1; break;
+    case VK_DOWN:  case 'J': diry = 1; break;
     case 'O':
         if (shift) sel_swap_horiz(&ov.sel); else sel_swap_diag(&ov.sel);
         redraw();
         return;
     default: return;
     }
-    sel_move(&ov.sel, dx, dy, ov.img.w, ov.img.h);
+    sel_move_braked(&ov.sel, dirx, diry, step, ov.img.w, ov.img.h);
     redraw();
 }
 
