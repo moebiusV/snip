@@ -1,5 +1,11 @@
 2026-12-02  David Walther
 
+	* Version 1.0.0.  README.md, HACKING, docs/ (GitHub Pages, made by
+	tools/mkpages.sh), the release zip is snip-VERSION-win64.zip with
+	COPYING.txt and SOURCE.txt.
+
+2026-12-02  David Walther
+
 	* windows/install.ps1, windows/uninstall.ps1, windows/install.cmd,
 	windows/uninstall.cmd, windows/README.txt: the Windows installer,
 	after wincan's: per user, Start Menu, Win+R, Settings > Apps entry;

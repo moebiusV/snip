@@ -29,5 +29,5 @@ to what had it before.  See INSTALL and snip(1).
 Build (from Linux or WSL, with mingw-w64):
 
   ./configure && make && make check
-  make zip                  snip-1.0-windows.zip
+  make zip                  snip-1.0.0-win64.zip
   make install-windows      install it for the current Windows user

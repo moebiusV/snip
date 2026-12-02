@@ -6,7 +6,7 @@
 
 #include <windows.h>
 
-#define SNIP_VERSION "1.0"
+#define SNIP_VERSION "1.0.0"
 
 /* A 32-bit top-down BGRX bitmap; px has stride w * 4.  */
 typedef struct {

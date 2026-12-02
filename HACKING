@@ -1,0 +1,43 @@
+Hacking on snip
+===============
+
+Layout
+------
+
+  src/main.c       the background program: tray icon, the low-level keyboard
+                   hook (PrtSc, and Win+Shift+S that some PrtSc keys send),
+                   --install/--uninstall (sign-in entry, the PrtSc setting
+                   recorded and restored), --probe, --trace, --selftest
+  src/capture.c    the screen (BitBlt) and a whole window (PrintWindow
+                   PW_RENDERFULLCONTENT, trimmed to the extended frame)
+  src/overlay.c    the frozen shot: painting, the key bar, the help panel,
+                   mouse and keys, the frame timer that glides the corner,
+                   save, save and edit, copy
+  src/save.c       the Screenshots folder, the file name, the save dialog,
+                   PNG through the GDI+ flat API
+  src/crop.c       the selection, the view, the speed curve and braking:
+                   no Win32 call, so tests/test_crop.c runs it natively
+  windows/         install.ps1, uninstall.ps1, install.cmd, uninstall.cmd,
+                   README.txt: the per-user installer
+  tools/mkpages.sh docs/index.md (GitHub Pages) from README.md
+
+The tuning of the key motion is in src/crop.h: MOVE_WAIT_S, MOVE_TAU_S,
+SPEED_START, SPEED_TOP, BRAKE_TAU_S, SPEED_CREEP.
+
+Releasing
+---------
+
+  1. Update NEWS, ChangeLog and the version (Makefile.in VERSION,
+     src/snip.h, src/snip.rc, snip.1); commit.
+  2. make check; make dist; unpack the tarball elsewhere and run
+     ./configure && make && make check in it.
+  3. make zip: snip-VERSION-win64.zip (snip.exe, the scripts, README.txt,
+     COPYING, SOURCE.txt, SHA256SUMS of snip.exe, install.ps1 and
+     uninstall.ps1, which install.ps1 checks).
+  4. Try the installer for real: install from the zip, check
+     snip --probe, uninstall from Settings > Apps, and compare the
+     registry with how it was (INSTALL lists every value); once more with
+     -DisableSnipKey.
+  5. sha256sum of the tarball and the zip into one SHA256SUMS; tag vX.Y.Z;
+     gh release create with the three files.
+  6. tools/mkpages.sh after any change to README.md.

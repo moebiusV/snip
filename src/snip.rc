@@ -14,12 +14,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName",      "David Walther"
       VALUE "FileDescription",  "snip: PrtSc takes a screenshot straight into cropping"
-      VALUE "FileVersion",      "1.0"
+      VALUE "FileVersion",      "1.0.0"
       VALUE "InternalName",     "snip"
       VALUE "LegalCopyright",   "Copyright (C) 2026 David Walther, GPLv3 or later"
       VALUE "OriginalFilename", "snip.exe"
       VALUE "ProductName",      "snip"
-      VALUE "ProductVersion",   "1.0"
+      VALUE "ProductVersion",   "1.0.0"
     END
   END
   BLOCK "VarFileInfo"

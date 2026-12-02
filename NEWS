@@ -1,6 +1,6 @@
 snip NEWS
 
-* 1.0 (2026-12-02)
+* 1.0.0 (2026-12-02)
 Windows installer (install.ps1, as in wincan): per user, Start Menu,
 Win+R, Settings > Apps with an Uninstall that restores PrtSc exactly;
 make zip, make install-windows.  snip --probe checks the keyboard hook.

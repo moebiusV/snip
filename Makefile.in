@@ -1,7 +1,7 @@
 # Makefile.in -- snip.  Run ./configure to make the Makefile.
 
 PACKAGE = snip
-VERSION = 1.0
+VERSION = 1.0.0
 
 prefix = @prefix@
 exec_prefix = $(prefix)
@@ -26,7 +26,8 @@ WINFILES = windows/install.ps1 windows/uninstall.ps1 windows/install.cmd \
 	windows/uninstall.cmd windows/README.txt
 WINNAMES = snip.exe install.ps1 uninstall.ps1 install.cmd uninstall.cmd \
 	README.txt SHA256SUMS
-DISTFILES = $(DOCS) $(WINFILES) configure Makefile.in snip.1 \
+DISTFILES = $(DOCS) $(WINFILES) README.md HACKING tools/mkpages.sh \
+	docs/_config.yml docs/index.md configure Makefile.in snip.1 \
 	src/main.c src/capture.c src/overlay.c src/save.c src/crop.c \
 	src/crop.h src/snip.h src/snip.rc src/snip.manifest \
 	tests/test_crop.c
@@ -66,7 +67,7 @@ uninstall:
 	-rmdir "$(DESTDIR)$(windowsdir)" "$(DESTDIR)$(datarootdir)/$(PACKAGE)" "$(DESTDIR)$(docdir)" 2>/dev/null
 
 # Put the Windows release files in directory $(STAGE).
-ZIPNAME = $(PACKAGE)-$(VERSION)-windows
+ZIPNAME = $(PACKAGE)-$(VERSION)-win64
 stage: all
 	test -n "$(STAGE)"
 	mkdir -p "$(STAGE)"
@@ -83,7 +84,10 @@ unstage:
 zip: all
 	rm -f $(ZIPNAME).zip
 	$(MAKE) stage STAGE=$(ZIPNAME)
-	zip -q $(ZIPNAME).zip $(addprefix $(ZIPNAME)/,$(WINNAMES))
+	cp COPYING $(ZIPNAME)/COPYING.txt
+	printf 'snip %s is free software (GPLv3 or later, COPYING.txt).\r\nIts source: https://github.com/moebiusV/snip\r\n' $(VERSION) > $(ZIPNAME)/SOURCE.txt
+	zip -q $(ZIPNAME).zip $(addprefix $(ZIPNAME)/,$(WINNAMES) COPYING.txt SOURCE.txt)
+	rm -f $(ZIPNAME)/COPYING.txt $(ZIPNAME)/SOURCE.txt
 	$(MAKE) unstage STAGE=$(ZIPNAME)
 	@echo "wrote $(ZIPNAME).zip"
 
