@@ -1,6 +1,6 @@
 #! /bin/sh
-# configure -- set up the Makefile for snipscr.
-# snipscr is a Windows program, built with a mingw-w64 cross compiler (from
+# configure -- set up the Makefile for snip.
+# snip is a Windows program, built with a mingw-w64 cross compiler (from
 # Linux or WSL) or natively under MSYS2.
 
 prefix=
@@ -15,7 +15,7 @@ for arg; do
     --help|-h)
         cat <<USAGE
 Usage: ./configure [--prefix=DIR] [--host=TRIPLET]
-  --prefix=DIR     install under DIR (default: %LOCALAPPDATA%\\Programs\\snipscr
+  --prefix=DIR     install under DIR (default: %LOCALAPPDATA%\\Programs\\snip
                    when run under WSL, else /usr/local)
   --host=TRIPLET   cross compiler prefix (default: x86_64-w64-mingw32)
 Variables: CC, WINDRES, BUILD_CC (native compiler for make check), CFLAGS
@@ -41,7 +41,7 @@ if [ -z "$prefix" ]; then
     if command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
         lad=$(cd /mnt/c 2>/dev/null; cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')
         case $lad in
-        ?:\\*) prefix="$(wslpath "$lad")/Programs/snipscr" ;;
+        ?:\\*) prefix="$(wslpath "$lad")/Programs/snip" ;;
         esac
     fi
 fi

@@ -1,5 +1,10 @@
 2026-12-02  David Walther
 
+	* Renamed snipscr to snip (snip.exe, snip.1, src/snip.h, src/snip.rc,
+	src/snip.manifest); the sign-in entry and window classes follow.
+
+2026-12-02  David Walther
+
 	* src/overlay.c (help_panel): F1 or ? shows every key in a panel;
 	Esc closes it.  F1 on the key bar.
 
@@ -60,4 +65,4 @@
 	(screen and whole-window capture), src/overlay.c (the cropper),
 	src/save.c (Screenshots folder, save dialog, PNG), src/crop.c
 	(selection logic), tests/test_crop.c, configure, Makefile.in,
-	snipscr.1.
+	snip.1.

@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <dwmapi.h>
 #include <string.h>
-#include "snipscr.h"
+#include "snip.h"
 
 #ifndef PW_RENDERFULLCONTENT
 #define PW_RENDERFULLCONTENT 2

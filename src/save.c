@@ -7,7 +7,7 @@
 #include <wchar.h>
 #include <stdio.h>
 #include <string.h>
-#include "snipscr.h"
+#include "snip.h"
 #include "crop.h"
 
 /* The GDI+ flat API, declared here so that no C++ header is needed.  */

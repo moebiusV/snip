@@ -1,4 +1,4 @@
-/* main.c -- snipscr: PrintScr takes a screenshot straight into cropping.
+/* main.c -- snip: PrintScr takes a screenshot straight into cropping.
    Copyright (C) 2026 David Walther.  GPLv3 or later, see COPYING.  */
 
 #include <windows.h>
@@ -7,17 +7,17 @@
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
-#include "snipscr.h"
+#include "snip.h"
 
 #define WM_SNAP     (WM_APP + 1)    /* wParam: 1 for the window snap */
 #define WM_TRAY     (WM_APP + 2)
 #define ID_EXIT     100
 
-static const wchar_t main_class[] = L"snipscr-main";
+static const wchar_t main_class[] = L"snip-main";
 static const wchar_t run_key[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t kbd_key[] = L"Control Panel\\Keyboard";
 static const wchar_t kbd_value[] = L"PrintScreenKeyForSnippingEnabled";
-static const wchar_t own_key[] = L"Software\\snipscr";
+static const wchar_t own_key[] = L"Software\\snip";
 static const wchar_t saved_value[] = L"SavedPrintScreenKeyForSnipping";
 
 static HWND main_hwnd;
@@ -175,7 +175,7 @@ static void tray_add(void)
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1));
     if (!nid.hIcon) nid.hIcon = LoadIconW(NULL, IDI_APPLICATION);
-    wcscpy(nid.szTip, L"snipscr: PrintScr, Shift+PrintScr");
+    wcscpy(nid.szTip, L"snip: PrintScr, Shift+PrintScr");
     Shell_NotifyIconW(NIM_ADD, &nid);
 }
 
@@ -190,7 +190,7 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (LOWORD(lp) == WM_RBUTTONUP || LOWORD(lp) == WM_CONTEXTMENU) {
             POINT p;
             HMENU m = CreatePopupMenu();
-            AppendMenuW(m, MF_STRING, ID_EXIT, L"Exit snipscr");
+            AppendMenuW(m, MF_STRING, ID_EXIT, L"Exit snip");
             GetCursorPos(&p);
             SetForegroundWindow(hwnd);
             TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd, NULL);
@@ -209,7 +209,7 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     }
     if (msg == taskbar_created && taskbar_created) {
-        /* Explorer restarted: hook again, so that snipscr still sees
+        /* Explorer restarted: hook again, so that snip still sees
            PrintScr before Explorer does.  */
         if (hook) UnhookWindowsHookEx(hook);
         hook = SetWindowsHookExW(WH_KEYBOARD_LL, kbd_hook, GetModuleHandleW(NULL), 0);
@@ -223,7 +223,7 @@ static int run(HINSTANCE inst)
 {
     WNDCLASSW wc;
     MSG m;
-    HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\snipscr-single-instance");
+    HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\snip-single-instance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
 
     memset(&wc, 0, sizeof wc);
@@ -231,13 +231,13 @@ static int run(HINSTANCE inst)
     wc.hInstance = inst;
     wc.lpszClassName = main_class;
     RegisterClassW(&wc);
-    main_hwnd = CreateWindowExW(0, main_class, L"snipscr", 0, 0, 0, 0, 0,
+    main_hwnd = CreateWindowExW(0, main_class, L"snip", 0, 0, 0, 0, 0,
                                 NULL, NULL, inst, NULL);
     if (!main_hwnd) return 1;
     taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     hook = SetWindowsHookExW(WH_KEYBOARD_LL, kbd_hook, inst, 0);
     if (!hook) {
-        MessageBoxW(NULL, L"Could not hook the keyboard.", L"snipscr", MB_ICONERROR);
+        MessageBoxW(NULL, L"Could not hook the keyboard.", L"snip", MB_ICONERROR);
         return 1;
     }
     if (trace) { fprintf(trace, "hook installed\n"); fflush(trace); }
@@ -293,7 +293,7 @@ static void describe_setting(const char *what)
         say("%s: PrintScreenKeyForSnippingEnabled is not set (Windows default)\n", what);
 }
 
-/* Ask a running snipscr to exit, and wait for it so its file is free.  */
+/* Ask a running snip to exit, and wait for it so its file is free.  */
 static void quit_running(void)
 {
     HWND h = FindWindowW(main_class, NULL);
@@ -309,12 +309,12 @@ static void quit_running(void)
 }
 
 /* By default install changes nothing of the screenshot program that was
-   there before: snipscr takes the key with its hook while it runs, and the
-   old program has it again when snipscr stops.  With TAKE_SETTING it also
+   there before: snip takes the key with its hook while it runs, and the
+   old program has it again when snip stops.  With TAKE_SETTING it also
    turns off Windows' "PrintScr opens screen snipping".  The original state
    is then recorded first, as a string ("absent" or the old number), and
    only by the first install, so that a second install cannot overwrite
-   the true original with snipscr's own 0.  */
+   the true original with snip's own 0.  */
 static int install(int take_setting)
 {
     wchar_t exe[MAX_PATH], cmd[MAX_PATH + 4], saved[32];
@@ -347,13 +347,13 @@ static int install(int take_setting)
     }
     GetModuleFileNameW(NULL, exe, MAX_PATH);
     swprintf(cmd, MAX_PATH + 4, L"\"%ls\"", exe);
-    if (!set_value(run_key, L"snipscr", REG_SZ, cmd,
+    if (!set_value(run_key, L"snip", REG_SZ, cmd,
                    (DWORD)(wcslen(cmd) + 1) * sizeof(wchar_t))) {
-        say("could not add snipscr to the programs run at sign-in\n");
+        say("could not add snip to the programs run at sign-in\n");
         return 1;
     }
     describe_setting("after");
-    say("snipscr starts at sign-in; starting it now\n");
+    say("snip starts at sign-in; starting it now\n");
     ShellExecuteW(NULL, L"open", exe, NULL, NULL, SW_SHOWNORMAL);
     return 0;
 }
@@ -366,7 +366,7 @@ static int uninstall(void)
     int have_saved = 0;
 
     quit_running();
-    del_value(run_key, L"snipscr");
+    del_value(run_key, L"snip");
     if (RegOpenKeyExW(HKEY_CURRENT_USER, own_key, 0, KEY_READ, &k) == ERROR_SUCCESS) {
         have_saved = RegQueryValueExW(k, saved_value, NULL, &type, (BYTE *)saved, &n)
                      == ERROR_SUCCESS && type == REG_SZ;
@@ -374,7 +374,7 @@ static int uninstall(void)
     }
     describe_setting("before");
     if (!have_saved) {
-        say("snipscr never changed the PrintScr setting; left as it is\n");
+        say("snip never changed the PrintScr setting; left as it is\n");
     } else {
         if (!wcscmp(saved, L"absent")) {
             del_value(kbd_key, kbd_value);
@@ -405,7 +405,7 @@ static int probe(void)
         }
     }
     DestroyWindow(h);
-    say("snipscr %s running\n", FindWindowW(main_class, NULL) ? "is" : "is not");
+    say("snip %s running\n", FindWindowW(main_class, NULL) ? "is" : "is not");
     return 0;
 }
 
@@ -423,7 +423,7 @@ static int selftest(const wchar_t *path)
 
 static void usage(void)
 {
-    say("usage: snipscr [--install [--disable-snip-key] | --uninstall | --quit | --probe |\n"
+    say("usage: snip [--install [--disable-snip-key] | --uninstall | --quit | --probe |\n"
         "                --trace LOG | --selftest FILE.png | --version | --help]\n"
         "With no option, runs in the background: PrintScr captures the screen,\n"
         "Shift+PrintScr the current window, and both open the cropper.\n");
@@ -447,7 +447,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
     if (!wcscmp(argv[1], L"--quit")) { quit_running(); return 0; }
     if (!wcscmp(argv[1], L"--probe")) return probe();
     if (!wcscmp(argv[1], L"--selftest") && argc > 2) return selftest(argv[2]);
-    if (!wcscmp(argv[1], L"--version")) { say("snipscr %s\n", SNIPSCR_VERSION); return 0; }
+    if (!wcscmp(argv[1], L"--version")) { say("snip %s\n", SNIP_VERSION); return 0; }
     usage();
     return wcscmp(argv[1], L"--help") != 0;
 }

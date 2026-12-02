@@ -1,12 +1,12 @@
-/* snipscr.h -- shared declarations.
+/* snip.h -- shared declarations.
    Copyright (C) 2026 David Walther.  GPLv3 or later, see COPYING.  */
 
-#ifndef SNIPSCR_H
-#define SNIPSCR_H
+#ifndef SNIP_H
+#define SNIP_H
 
 #include <windows.h>
 
-#define SNIPSCR_VERSION "1.0"
+#define SNIP_VERSION "1.0"
 
 /* A 32-bit top-down BGRX bitmap; px has stride w * 4.  */
 typedef struct {

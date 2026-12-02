@@ -1,5 +1,5 @@
-snipscr -- PrintScr takes a screenshot straight into cropping
-=============================================================
+snip -- PrintScr takes a screenshot straight into cropping
+==========================================================
 
 A small Windows program that replaces what the PrintScr key does:
 
@@ -17,14 +17,14 @@ opens it in the image editor set for PNG files. c copies it to the
 clipboard (no file). F1 or ? shows all the keys.  Esc or q throws the shot away.
 
 If your PrtSc key opens Snip & Sketch, it may be sending Win+Shift+S
-(Lenovo laptops do): snipscr takes that too.  `snipscr.exe --trace LOG`
+(Lenovo laptops do): snip takes that too.  `snip.exe --trace LOG`
 shows what a key sends.
 
 It is one .exe with no dependencies.  Installing it does not change the
-screenshot program already on the machine: snipscr only takes the key
-ahead of it while snipscr runs.  See snipscr(1) and INSTALL.
+screenshot program already on the machine: snip only takes the key
+ahead of it while snip runs.  See snip(1) and INSTALL.
 
 Build (from Linux or WSL, with mingw-w64):
 
   ./configure && make && make check && make install
-  "$HOME/.../snipscr.exe" --install      (the path make install prints)
+  "$HOME/.../snip.exe" --install      (the path make install prints)

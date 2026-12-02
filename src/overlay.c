@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
-#include "snipscr.h"
+#include "snip.h"
 #include "crop.h"
 
 #define BACKDROP  RGB(24, 24, 24)
@@ -37,7 +37,7 @@ static struct {
     int help;                   /* the help panel is up */
 } ov;
 
-static const wchar_t ov_class[] = L"snipscr-overlay";
+static const wchar_t ov_class[] = L"snip-overlay";
 
 int overlay_active(void) { return ov.hwnd != NULL; }
 
@@ -163,7 +163,7 @@ static void help_panel(HDC dc)
     TEXTMETRICW tm;
     SIZE s;
     int n = sizeof help / sizeof help[0], kw = 0, ww = 0;
-    const wchar_t *title = L"snipscr", *foot = L"Esc closes this help";
+    const wchar_t *title = L"snip", *foot = L"Esc closes this help";
 
     GetTextMetricsW(dc, &tm);
     int lh = tm.tmHeight + tm.tmHeight / 3, pad = tm.tmHeight, gap = tm.tmHeight;
@@ -273,7 +273,7 @@ static void save(int how)
         swprintf(path, MAX_PATH * 2, L"%ls\\%ls", dir, name);
     }
     if (!save_png(&ov.img, x0, y0, x1, y1, path)) {
-        MessageBoxW(ov.hwnd, path, L"snipscr: could not save", MB_OK | MB_ICONERROR);
+        MessageBoxW(ov.hwnd, path, L"snip: could not save", MB_OK | MB_ICONERROR);
         return;
     }
     finish();
@@ -624,7 +624,7 @@ int overlay_open(image_t *img, int windowmode, const RECT *where,
     prepare();
 
     ov.hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, ov_class,
-                              L"snipscr", WS_POPUP,
+                              L"snip", WS_POPUP,
                               ov.vx, ov.vy, ov.vw, ov.vh,
                               NULL, NULL, inst, NULL);
     if (!ov.hwnd) { cleanup(); return 0; }

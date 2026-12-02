@@ -1,4 +1,4 @@
-/* crop.c -- selection logic for snipscr, free of any Win32 call.
+/* crop.c -- selection logic for snip, free of any Win32 call.
    Copyright (C) 2026 David Walther.  GPLv3 or later, see COPYING.  */
 
 #include <stdio.h>
