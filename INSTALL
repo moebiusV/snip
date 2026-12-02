@@ -12,6 +12,8 @@ binutils-mingw-w64-x86-64) and a native cc for `make check`.
   PREFIX/bin/snipscr.exe --install
                        starts it, and at every sign-in
 
+snipscr also takes Win+Shift+S, which is what the PrtSc key of some
+keyboards sends; `snipscr.exe --trace LOG` shows what yours sends.
 If the old screenshot program still opens as well when PrintScr is pressed:
 
   snipscr.exe --uninstall

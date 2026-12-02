@@ -24,7 +24,27 @@ static HWND main_hwnd;
 static HHOOK hook;
 static NOTIFYICONDATAW nid;
 static UINT taskbar_created;
-static int swallowed;           /* a PrintScr down we took; take its up too */
+static int swallowed;
+static FILE *trace;             /* --trace: what the hook sees */
+
+/* Log a key event.  Letters and digits typed by hand are not written down;
+   injected ones are, since another program sending keys is what is looked
+   for.  */
+static void trace_key(WPARAM wp, const KBDLLHOOKSTRUCT *k, const char *what)
+{
+    int inj = (k->flags & LLKHF_INJECTED) != 0;
+    int win = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
+    int typed = !inj && !win && ((k->vkCode >= '0' && k->vkCode <= '9')
+                                 || (k->vkCode >= 'A' && k->vkCode <= 'Z'));
+    if (!trace) return;
+    fprintf(trace, "%10lu %-6s vk=%02lx scan=%02lx flags=%02lx%s%s %s\n",
+            (unsigned long)k->time,
+            wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN ? "down" : "up",
+            typed ? 0UL : (unsigned long)k->vkCode,
+            typed ? 0UL : (unsigned long)k->scanCode, (unsigned long)k->flags,
+            inj ? " INJECTED" : "", typed ? " (typed key, not recorded)" : "", what);
+    fflush(trace);
+}           /* a PrintScr down we took; take its up too */
 
 /* Messages go to the console or pipe that started us, if there is one.  */
 static void say(const char *fmt, ...)
@@ -74,29 +94,73 @@ static void snap(int windowmode)
         MessageBeep(MB_ICONERROR);
 }
 
-/* The low-level hook sees the key before Explorer and before any hotkey,
-   so PrintScr and Shift+PrintScr are ours; Alt and Win with it are not.  */
+/* Before Windows sees a Win key released alone (which opens Start), send
+   a key that does nothing, as AutoHotkey does.  */
+static void mask_win(void)
+{
+    INPUT in[2];
+    memset(in, 0, sizeof in);
+    in[0].type = in[1].type = INPUT_KEYBOARD;
+    in[0].ki.wVk = in[1].ki.wVk = 0xE8;         /* unassigned */
+    in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, in, sizeof in[0]);
+}
+
+/* The low-level hook sees keys before Explorer and before any hot key.
+   Two things are taken:
+   - PrintScr and Shift+PrintScr (Alt, Ctrl and Win with it are left alone);
+   - Win+Shift+S, which is what the PrtSc key of some keyboards (Lenovo
+     laptops among them) sends by itself, in one burst: Win, Shift, S.
+     If Shift was already held when the Win key went down, the person is
+     holding Shift with that key: the window snap.  */
+static int shift_before_win;
+static int swallowed_s;
+
 static LRESULT CALLBACK kbd_hook(int code, WPARAM wp, LPARAM lp)
 {
     KBDLLHOOKSTRUCT *k = (KBDLLHOOKSTRUCT *)lp;
-    if (code == HC_ACTION && k->vkCode == VK_SNAPSHOT
-        && !(k->flags & LLKHF_INJECTED)) {
-        int down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
-        if (down) {
-            int alt = (k->flags & LLKHF_ALTDOWN) != 0;
-            int win = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
-            int ctrl = GetAsyncKeyState(VK_CONTROL) < 0;
-            if (!alt && !win && !ctrl) {
-                if (!swallowed)
-                    PostMessageW(main_hwnd, WM_SNAP,
-                                 GetAsyncKeyState(VK_SHIFT) < 0, 0);
-                swallowed = 1;
-                return 1;
-            }
-        } else if (swallowed) {
+    if (code != HC_ACTION)
+        return CallNextHookEx(hook, code, wp, lp);
+    trace_key(wp, k, k->vkCode == VK_SNAPSHOT ? "<- PrintScr" : "");
+    if (k->flags & LLKHF_INJECTED)
+        return CallNextHookEx(hook, code, wp, lp);
+
+    int down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
+    int shift = GetAsyncKeyState(VK_SHIFT) < 0;
+    int win = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
+    int ctrl = GetAsyncKeyState(VK_CONTROL) < 0;
+    int alt = (k->flags & LLKHF_ALTDOWN) != 0;
+
+    switch (k->vkCode) {
+    case VK_LWIN:
+    case VK_RWIN:
+        if (down && !win) shift_before_win = shift;
+        break;
+    case 'S':
+        if (down && win && shift && !ctrl && !alt) {
+            if (!swallowed_s)
+                PostMessageW(main_hwnd, WM_SNAP, shift_before_win, 0);
+            swallowed_s = 1;
+            mask_win();
+            return 1;
+        }
+        if (!down && swallowed_s) {
+            swallowed_s = 0;
+            return 1;
+        }
+        break;
+    case VK_SNAPSHOT:
+        if (down && !alt && !win && !ctrl) {
+            if (!swallowed)
+                PostMessageW(main_hwnd, WM_SNAP, shift, 0);
+            swallowed = 1;
+            return 1;
+        }
+        if (!down && swallowed) {
             swallowed = 0;
             return 1;
         }
+        break;
     }
     return CallNextHookEx(hook, code, wp, lp);
 }
@@ -119,6 +183,7 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg) {
     case WM_SNAP:
+        if (trace) { fprintf(trace, "snap %s\n", wp ? "window" : "screen"); fflush(trace); }
         snap((int)wp);
         return 0;
     case WM_TRAY:
@@ -175,6 +240,7 @@ static int run(HINSTANCE inst)
         MessageBoxW(NULL, L"Could not hook the keyboard.", L"snipscr", MB_ICONERROR);
         return 1;
     }
+    if (trace) { fprintf(trace, "hook installed\n"); fflush(trace); }
     tray_add();
     while (GetMessageW(&m, NULL, 0, 0) > 0) {
         TranslateMessage(&m);
@@ -358,7 +424,7 @@ static int selftest(const wchar_t *path)
 static void usage(void)
 {
     say("usage: snipscr [--install [--disable-snip-key] | --uninstall | --quit | --probe |\n"
-        "                --selftest FILE.png | --version | --help]\n"
+        "                --trace LOG | --selftest FILE.png | --version | --help]\n"
         "With no option, runs in the background: PrintScr captures the screen,\n"
         "Shift+PrintScr the current window, and both open the cropper.\n");
 }
@@ -370,6 +436,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
     (void)prev; (void)cmdline; (void)show;
 
     if (argc < 2) return run(inst);
+    if (!wcscmp(argv[1], L"--trace") && argc > 2) {
+        trace = _wfopen(argv[2], L"w");
+        if (!trace) return 1;
+        return run(inst);
+    }
     if (!wcscmp(argv[1], L"--install"))
         return install(argc > 2 && !wcscmp(argv[2], L"--disable-snip-key"));
     if (!wcscmp(argv[1], L"--uninstall")) return uninstall();

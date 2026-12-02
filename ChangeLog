@@ -1,5 +1,13 @@
 2026-12-02  David Walther
 
+	* src/main.c (kbd_hook): also take Win+Shift+S, which the PrtSc key of
+	Lenovo keyboards sends instead of PrintScr; Shift held before the
+	burst means the window snap.  (mask_win): send a dummy key so that
+	Windows does not open Start on the lone Win release.
+	(trace_key): --trace LOG writes the key events the hook sees.
+
+2026-12-02  David Walther
+
 	* src/overlay.c (save): Enter saves at once under the usual name;
 	Space opens the save dialog; e as Enter, then the editor.
 	(key_bar): key bar at the foot of the screen.

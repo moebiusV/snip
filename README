@@ -16,6 +16,10 @@ dialog to change the name first. e saves at once under that name and
 opens it in the image editor set for PNG files. c copies it to the
 clipboard (no file). Esc throws the shot away.
 
+If your PrtSc key opens Snip & Sketch, it may be sending Win+Shift+S
+(Lenovo laptops do): snipscr takes that too.  `snipscr.exe --trace LOG`
+shows what a key sends.
+
 It is one .exe with no dependencies.  Installing it does not change the
 screenshot program already on the machine: snipscr only takes the key
 ahead of it while snipscr runs.  See snipscr(1) and INSTALL.

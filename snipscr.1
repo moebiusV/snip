@@ -26,7 +26,14 @@ Captures the window that has focus, all of it, also the parts that are off
 the screen, and shows it scaled down if need be to fit the monitor it is on.
 Cropping is done in the window's own pixels and the file is saved at full size.
 .PP
-Alt+PrintScr, Ctrl+PrintScr and Win+PrintScr are left to Windows.
+On some keyboards (Lenovo laptops among them) the PrtSc key sends no
+PrintScr at all but Win+Shift+S, the snipping shortcut, as one burst.
+.B snipscr
+therefore takes Win+Shift+S too: it is the same as PrintScr, and if Shift
+was already held when the burst began, the same as Shift+PrintScr.
+Win+Shift+S typed by hand opens
+.B snipscr
+as well.  Alt+PrintScr, Ctrl+PrintScr and Win+PrintScr are left to Windows.
 .SH CROPPING
 A bar at the foot of the screen lists the keys and what they do.
 .TP
@@ -90,6 +97,12 @@ original state, a number or not set at all, is recorded first under
 .B \-\-uninstall
 Stops snipscr, removes it from sign-in and, if it changed the setting above,
 puts back exactly the original state.
+.TP
+.BI \-\-trace " LOG"
+Runs as with no option and writes to LOG each key event the keyboard hook
+sees (key code, scan code, flags), to find out what a PrtSc key sends.
+Letters and digits typed by hand are not written down, except while a Win
+key is held.
 .TP
 .B \-\-quit
 Stops a running snipscr.
