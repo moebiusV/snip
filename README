@@ -12,8 +12,8 @@ arrows or h j k l move the active corner (Shift: 10 pixels), o and O
 change corner as in vim's visual mode.  Enter opens the save dialog in
 Pictures\Screenshots with the usual name ("Screenshot 2026-12-01
 211856.png"), Enter again saves.  e saves at once under that name
-and opens it in the image editor set for PNG files.  Esc throws the shot
-away.
+and opens it in the image editor set for PNG files.  c copies it to the clipboard
+(no file).  Esc throws the shot away.
 
 It is one .exe with no dependencies.  Installing it does not change the
 screenshot program already on the machine: snipscr only takes the key

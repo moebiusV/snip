@@ -86,7 +86,7 @@ static void paint(HDC out)
 {
     int x0, y0, x1, y1;
     HDC dc = ov.dck;
-    wchar_t label[96];
+    wchar_t label[128];
 
     BitBlt(dc, 0, 0, ov.vw, ov.vh, ov.dcd, 0, 0, SRCCOPY);
     sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
@@ -107,7 +107,7 @@ static void paint(HDC out)
         for (int j = 0; j < 2; j++)
             handle(dc, xs[i], ys[j], xs[i] == cx && ys[j] == cy);
 
-    swprintf(label, 96, L" %d \u00d7 %d    Enter save \u00b7 e edit \u00b7 "
+    swprintf(label, 128, L" %d \u00d7 %d    Enter save \u00b7 e edit \u00b7 c copy \u00b7 "
              L"Esc cancel \u00b7 drag \u00b7 arrows/hjkl \u00b7 o O ", iw, ih);
     HGDIOBJ of = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
     SIZE ts;
@@ -171,6 +171,43 @@ static void save_and_edit(void)
         ShellExecuteW(NULL, L"open", path, NULL, dir, SW_SHOWNORMAL);
 }
 
+/* 'c': put the crop on the clipboard as a 24-bit DIB, which every
+   program that takes a pasted picture understands, and close.  */
+static void clip(void)
+{
+    int x0, y0, x1, y1;
+
+    if (sel_empty(&ov.sel)) sel_full(&ov.sel, ov.img.w, ov.img.h);
+    sel_rect(&ov.sel, &x0, &y0, &x1, &y1);
+    int w = x1 - x0, h = y1 - y0;
+    size_t stride = ((size_t)w * 3 + 3) & ~(size_t)3;
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + stride * h);
+    if (!mem) { MessageBeep(MB_ICONERROR); return; }
+    BITMAPINFOHEADER *bh = GlobalLock(mem);
+    memset(bh, 0, sizeof *bh);
+    bh->biSize = sizeof *bh;
+    bh->biWidth = w;
+    bh->biHeight = h;                       /* bottom-up */
+    bh->biPlanes = 1;
+    bh->biBitCount = 24;
+    bh->biCompression = BI_RGB;
+    bh->biSizeImage = (DWORD)(stride * h);
+    unsigned char *dst = (unsigned char *)(bh + 1);
+    for (int y = 0; y < h; y++) {
+        const unsigned char *s = ov.img.px + ((size_t)(y0 + y) * ov.img.w + x0) * 4;
+        unsigned char *d = dst + (size_t)(h - 1 - y) * stride;
+        for (int x = 0; x < w; x++, s += 4, d += 3) {
+            d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
+        }
+    }
+    GlobalUnlock(mem);
+    if (!OpenClipboard(ov.hwnd)) { GlobalFree(mem); MessageBeep(MB_ICONERROR); return; }
+    EmptyClipboard();
+    if (!SetClipboardData(CF_DIB, mem)) GlobalFree(mem);
+    CloseClipboard();
+    finish();
+}
+
 static void key(WPARAM vk)
 {
     int shift = GetKeyState(VK_SHIFT) < 0;
@@ -181,6 +218,7 @@ static void key(WPARAM vk)
     case VK_ESCAPE: finish(); return;
     case VK_RETURN: save(); return;
     case 'E': save_and_edit(); return;
+    case 'C': clip(); return;
     case VK_LEFT:  case 'H': dx = -step; break;
     case VK_RIGHT: case 'L': dx = step; break;
     case VK_UP:    case 'K': dy = -step; break;
