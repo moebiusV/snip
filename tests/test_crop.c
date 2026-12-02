@@ -115,11 +115,12 @@ int main(void)
         printf("moves during the wait\n"); fails++;
     }
     EQ((long)key_speed(MOVE_WAIT_S), (long)SPEED_START);
-    EQ((long)key_speed(MOVE_WAIT_S + MOVE_RAMP_S), (long)SPEED_TOP);
-    EQ((long)key_speed(60), (long)SPEED_TOP);
+    /* 95% of the way after three time constants, all of it in the end */
+    EQ(key_speed(MOVE_WAIT_S + 3 * MOVE_TAU_S) > SPEED_START + 0.94 * (SPEED_TOP - SPEED_START), 1);
+    EQ((long)(key_speed(60) + 0.5), (long)SPEED_TOP);
     {
         double last = SPEED_START, lastd = 0, maxd = 0;
-        for (double t2 = MOVE_WAIT_S; t2 < MOVE_WAIT_S + MOVE_RAMP_S + 0.1; t2 += 0.001) {
+        for (double t2 = MOVE_WAIT_S; t2 < MOVE_WAIT_S + 6 * MOVE_TAU_S; t2 += 0.001) {
             double v = key_speed(t2), d = v - last;
             if (v < last - 1e-9) { printf("speed falls at %g\n", t2); fails++; break; }
             if (d > maxd) maxd = d;
@@ -127,8 +128,8 @@ int main(void)
             last = v;
         }
         (void)lastd;
-        /* smooth: no 1 ms change bigger than 1.5 times the average slope */
-        if (maxd > 1.5 * (SPEED_TOP - SPEED_START) / (MOVE_RAMP_S * 1000)) {
+        /* no leap: in 1 ms at most what the curve's steepest point gives */
+        if (maxd > 1.01 * (SPEED_TOP - SPEED_START) / (MOVE_TAU_S * 1000)) {
             printf("speed jumps by %g in 1 ms\n", maxd); fails++;
         }
     }

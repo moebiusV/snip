@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include "crop.h"
 
 static int clamp(int v, int lo, int hi)
@@ -119,9 +120,7 @@ void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy)
 double key_speed(double held_s)
 {
     if (held_s < MOVE_WAIT_S) return 0;
-    double u = (held_s - MOVE_WAIT_S) / MOVE_RAMP_S;
-    if (u >= 1) return SPEED_TOP;
-    u = u * u * (3 - 2 * u);                    /* smoothstep */
+    double u = 1 - exp(-(held_s - MOVE_WAIT_S) / MOVE_TAU_S);
     return SPEED_START + (SPEED_TOP - SPEED_START) * u;
 }
 

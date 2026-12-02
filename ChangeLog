@@ -1,5 +1,10 @@
 2026-12-02  David Walther
 
+	* src/crop.c (key_speed): ease-out (exponential approach, as a car's
+	speed) instead of smoothstep; MOVE_TAU_S replaces MOVE_RAMP_S.
+
+2026-12-02  David Walther
+
 	* src/crop.c (key_speed, axis_speed, axis_advance): held keys move
 	the corner continuously, the speed easing (smoothstep) from 30 to
 	300 px/s over 0.4 s after a 0.2 s wait, and braking in proportion

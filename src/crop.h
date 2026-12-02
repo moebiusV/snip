@@ -46,10 +46,12 @@ void sel_grab(sel_t *s, int hit, int ix, int iy, int *dragx, int *dragy);
 void sel_drag(sel_t *s, int ix, int iy, int dragx, int dragy);
 
 /* Held-key motion.  A tap moves one pixel; a key held longer than
-   MOVE_WAIT_S moves the corner continuously, its speed easing (smoothstep)
-   from SPEED_START to SPEED_TOP pixels a second over MOVE_RAMP_S.  */
+   MOVE_WAIT_S moves the corner continuously, its speed rising from
+   SPEED_START towards SPEED_TOP as a car's does (ease-out): fastest at
+   first, closing in on the top speed exponentially with time constant
+   MOVE_TAU_S, so 95% of the way after three of them.  */
 #define MOVE_WAIT_S  0.200
-#define MOVE_RAMP_S  0.400
+#define MOVE_TAU_S   0.133
 #define SPEED_START  30.0
 #define SPEED_TOP    300.0
 double key_speed(double held_s);

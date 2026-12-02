@@ -41,7 +41,7 @@ check: tests/test_crop
 	./tests/test_crop
 
 tests/test_crop: tests/test_crop.c src/crop.c src/crop.h
-	$(BUILD_CC) -Wall -Wextra -o $@ tests/test_crop.c src/crop.c
+	$(BUILD_CC) -Wall -Wextra -o $@ tests/test_crop.c src/crop.c -lm
 
 install: all
 	$(INSTALL) -d "$(DESTDIR)$(bindir)" "$(DESTDIR)$(man1dir)" "$(DESTDIR)$(docdir)"
